@@ -698,7 +698,7 @@ GLOBAL_VAR_INIT(drydock_legacy_stashing, FALSE)
 /// option. Deliberately NOT persisted, same reasoning as
 /// drydock_legacy_stashing above -- resets to the default on reboot rather
 /// than silently staying wherever an admin last left it.
-GLOBAL_VAR_INIT(drydock_retrieve_range, 1)
+GLOBAL_VAR_INIT(drydock_retrieve_range, 2)
 
 /// "[z]" -> list("policy" = DRYDOCK_POLICY_*, "faction_uid" = uid or null) for
 /// every drydock control console currently registered
