@@ -82,6 +82,27 @@ if (-not (Test-Path $json)) {
     exit 2
 }
 
+# With SQL_ENABLED on, this server loads and saves the database named in config\dbconfig.txt. Run against
+# the database a live server uses, two servers would load and save the same world over each other.
+$sqlOn = $false
+$configTxt = Join-Path $RepoRoot 'config\config.txt'
+if (Test-Path $configTxt) {
+    foreach ($line in Get-Content $configTxt) { if ($line -match '^\s*SQL_ENABLED\b') { $sqlOn = $true } }
+}
+if ($sqlOn) {
+    $db = @{ ADDRESS = '?'; PORT = '?'; DATABASE = '?' }
+    $dbConfig = Join-Path $RepoRoot 'config\dbconfig.txt'
+    if (Test-Path $dbConfig) {
+        foreach ($line in Get-Content $dbConfig) { if ($line -match '^\s*(ADDRESS|PORT|DATABASE)\s+(\S+)') { $db[$Matches[1]] = $Matches[2] } }
+    }
+    Write-Host ''
+    Write-Host "WARNING: this server will load and save the database $($db.DATABASE) on $($db.ADDRESS):$($db.PORT) (config\dbconfig.txt)." -ForegroundColor Yellow
+    Write-Host '         If a live BYOND server uses that database, press Ctrl+C now: two servers would overwrite each other.' -ForegroundColor Yellow
+    Write-Host '         For a test, comment out SQL_ENABLED in config\config.txt or point config\dbconfig.txt at a test schema.' -ForegroundColor Yellow
+    Write-Host '         Starting in 10 seconds...' -ForegroundColor Yellow
+    Start-Sleep -Seconds 10
+}
+
 # Robust resolves its own Resources/ and bin/ relative to the working directory,
 # which has to be the engine root (the parent of bin\).
 $engineRoot = Split-Path $engineBin -Parent

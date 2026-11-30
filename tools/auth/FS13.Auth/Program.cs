@@ -33,13 +33,26 @@ using Microsoft.Data.Sqlite;
 using MySqlConnector;
 
 var configPath = Cli.Value(args, "--config") ?? AuthConfig.FindDefaultPath();
-var config = AuthConfig.Load(configPath);
-var store = new AccountStore(config);
-store.EnsureSchema();
+AuthConfig config;
+AccountStore store;
+try {
+    config = AuthConfig.Load(configPath);
+    store = new AccountStore(config);
+    store.EnsureSchema();
+} catch (Exception e) {
+    Console.Error.WriteLine($"FS13.Auth cannot start: {e.Message}");
+    return 1;
+}
 
 var command = args.FirstOrDefault(a => !a.StartsWith("--") && !Cli.IsValueOf(args, a)) ?? "serve";
-if (command != "serve")
-    return Admin.Run(command, args, store, config);
+if (command != "serve") {
+    try {
+        return Admin.Run(command, args, store, config);
+    } catch (Exception e) {
+        Console.Error.WriteLine($"FAILED: {e.Message}");
+        return 1;
+    }
+}
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = Array.Empty<string>() });
 builder.WebHost.UseUrls(config.Listen);
@@ -734,7 +747,12 @@ static class Admin {
         var (address, port, database, login, password) = cfg.LoadGameDb();
         var ckeys = new List<string>();
         using (var game = new MySqlConnection($"Server={address};Port={port};Database={database};User ID={login};Password={password};")) {
-            game.Open();
+            try {
+                game.Open();
+            } catch (MySqlException e) {
+                throw new InvalidOperationException(
+                    $"cannot reach the game database {address}:{port}/{database} named in config\\dbconfig.txt ({e.Message})");
+            }
             using var command = game.CreateCommand();
             command.CommandText = "SELECT DISTINCT ckey FROM ss13_player WHERE ckey <> '' ORDER BY ckey";
             using var reader = command.ExecuteReader();

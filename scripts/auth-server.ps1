@@ -47,7 +47,16 @@ if (-not $dotnet) {
 }
 
 $authDll = Join-Path $RepoRoot 'tools\auth\bin\FS13.Auth\FS13.Auth.dll'
-if ($Build -or -not (Test-Path $authDll)) {
+$loginDll = Join-Path $RepoRoot 'tools\auth\bin\FS13.Login\FS13.Login.dll'
+# Rebuild when the tools are missing or their sources are newer than the build (after a git pull).
+$stale = -not (Test-Path $authDll) -or -not (Test-Path $loginDll)
+if (-not $stale) {
+    $builtAt = @((Get-Item $authDll).LastWriteTimeUtc, (Get-Item $loginDll).LastWriteTimeUtc) | Sort-Object | Select-Object -First 1
+    $newest = Get-ChildItem (Join-Path $RepoRoot 'tools\auth') -Recurse -File -Include '*.cs', '*.csproj' |
+        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    $stale = $newest -and $newest.LastWriteTimeUtc -gt $builtAt
+}
+if ($Build -or $stale) {
     foreach ($project in @('tools\auth\FS13.Auth\FS13.Auth.csproj', 'tools\auth\FS13.Login\FS13.Login.csproj')) {
         Write-Host ">>> dotnet build $project (Release)"
         & $dotnet build (Join-Path $RepoRoot $project) -c Release -nodeReuse:false

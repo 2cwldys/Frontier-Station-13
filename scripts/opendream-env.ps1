@@ -84,6 +84,8 @@ function Get-OpenDreamDotnet {
     if (-not (($env:PATH -split ';') -contains $dir)) { $env:PATH = "$dir;$env:PATH" }
     $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
     $env:DOTNET_NOLOGO = '1'
+    # Builds started by these scripts leave no MSBuild worker processes running afterwards.
+    $env:MSBUILDDISABLENODEREUSE = '1'
     return $found
 }
 
