@@ -1,17 +1,19 @@
 """Client branding for the OpenDream client packages.
 
-    python tools/branding/make_icons.py <logo.png> <Resources dir> [--ico <file.ico>]
+    python tools/branding/make_icons.py                    regenerate everything below
+    python tools/branding/make_icons.py <logo> <out_dir>   another logo or destination
 
-Writes, under <Resources dir>:
-    FS13/icon/icon-16x16.png ... icon-256x256.png   the window / taskbar icon set
-    FS13/logo.png                                   the loading-screen logo
-and copies tools/branding/manifest.yml over <Resources dir>/manifest.yml, which
-is what makes the engine use them (windowIconSet, splashLogo, defaultWindowTitle).
-With --ico it also writes a multi-size .ico (the FS13.Login executable's icon).
+From tools/branding/logo.png it writes:
+    tools/branding/generated/FS13/icon/icon-16x16.png ... icon-256x256.png   window / taskbar icons
+    tools/branding/generated/FS13/logo.png                                   loading-screen logo
+    tools/branding/generated/manifest.yml                                    (copy of manifest.yml)
+    tools/branding/fs13.ico                                                  FS13.Login's own icon
 
-The source is tools/branding/logo.png: replace that file with the real Frontier
-Station 13 logo (square, 256 px or larger, transparent background) and every
-package built afterwards carries it. Needs Pillow (pip install pillow).
+generated/ is committed and laid out like the client's Resources folder, so the
+packaging scripts (make-client-package, export-opendream) just copy it over the
+client's Resources; they do not need Python. Run this script only after
+replacing logo.png with a new logo (square, 256 px or larger, transparent
+background), then commit the results. Needs Pillow (pip install pillow).
 """
 import os
 import shutil
@@ -23,6 +25,7 @@ except ImportError:
     sys.exit("make_icons.py needs Pillow: pip install pillow")
 
 SIZES = (16, 24, 32, 48, 64, 128, 256)
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def square(image):
@@ -35,23 +38,21 @@ def square(image):
 
 
 def main(argv):
-    if len(argv) < 3:
-        sys.exit(__doc__)
-    source, resources = argv[1], argv[2]
-    ico = argv[argv.index("--ico") + 1] if "--ico" in argv else None
-    here = os.path.dirname(os.path.abspath(__file__))
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    source = args[0] if len(args) > 0 else os.path.join(HERE, "logo.png")
+    out = args[1] if len(args) > 1 else os.path.join(HERE, "generated")
+    ico = os.path.join(HERE, "fs13.ico") if len(args) < 2 else None
 
     logo = square(Image.open(source))
-    icon_dir = os.path.join(resources, "FS13", "icon")
+    icon_dir = os.path.join(out, "FS13", "icon")
     os.makedirs(icon_dir, exist_ok=True)
     for size in SIZES:
         logo.resize((size, size), Image.LANCZOS).save(os.path.join(icon_dir, f"icon-{size}x{size}.png"))
-    logo.resize((256, 256), Image.LANCZOS).save(os.path.join(resources, "FS13", "logo.png"))
-    shutil.copyfile(os.path.join(here, "manifest.yml"), os.path.join(resources, "manifest.yml"))
-    print(f"branding written to {resources}: FS13/icon ({len(SIZES)} sizes), FS13/logo.png, manifest.yml")
+    logo.resize((256, 256), Image.LANCZOS).save(os.path.join(out, "FS13", "logo.png"))
+    shutil.copyfile(os.path.join(HERE, "manifest.yml"), os.path.join(out, "manifest.yml"))
+    print(f"branding written to {out}: FS13/icon ({len(SIZES)} sizes), FS13/logo.png, manifest.yml")
 
     if ico:
-        os.makedirs(os.path.dirname(os.path.abspath(ico)), exist_ok=True)
         logo.resize((256, 256), Image.LANCZOS).save(ico, format="ICO", sizes=[(s, s) for s in SIZES])
         print(f"icon written to {ico}")
 

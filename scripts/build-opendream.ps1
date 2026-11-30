@@ -54,19 +54,10 @@ $ErrorActionPreference = 'Continue'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $LogFile  = Join-Path $PSScriptRoot 'build-opendream.log'
 
+# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream-env.ps1).
+. (Join-Path $PSScriptRoot 'opendream-env.ps1')
 function Find-Dotnet {
-    if ($env:DOTNET_EXE -and (Test-Path $env:DOTNET_EXE)) { return $env:DOTNET_EXE }
-    if ($env:DOTNET_ROOT) {
-        $candidate = Join-Path $env:DOTNET_ROOT 'dotnet.exe'
-        if (Test-Path $candidate) { return $candidate }
-    }
-    # A self-contained SDK beside the checkouts (e.g. D:\FS13\dotnet) wins over an
-    # older dotnet on PATH, which cannot build the engine anyway.
-    $sibling = Join-Path (Split-Path $RepoRoot -Parent) 'dotnet\dotnet.exe'
-    if (Test-Path $sibling) { return $sibling }
-    $onPath = Get-Command dotnet -ErrorAction SilentlyContinue
-    if ($onPath) { return $onPath.Source }
-    return $null
+    try { return (Get-OpenDreamDotnet) } catch { Write-Host "ERROR: $($_.Exception.Message)"; return $null }
 }
 
 function Find-EngineBin {
@@ -117,11 +108,7 @@ if (-not $dotnet) {
 
 # ---- 1. engine ----
 if ($BuildEngine) {
-    $engineDir = Join-Path $RepoRoot 'engine'
-    if (-not (Test-Path (Join-Path $engineDir 'DMCompiler\DMCompiler.csproj'))) {
-        Write-Host 'ERROR: engine\ submodule is empty. Run: git submodule update --init --recursive'
-        exit 2
-    }
+    try { $engineDir = Get-OpenDreamEngineSource } catch { Write-Host "ERROR: $($_.Exception.Message)"; exit 2 }
     foreach ($project in @('DMCompiler\DMCompiler.csproj', 'OpenDreamServer\OpenDreamServer.csproj')) {
         Write-Host ">>> dotnet build $project (Release)"
         $code = Invoke-Logged -Exe $dotnet -Arguments @('build', (Join-Path $engineDir $project), '-c', 'Release', '-nodeReuse:false') -WorkDir $engineDir

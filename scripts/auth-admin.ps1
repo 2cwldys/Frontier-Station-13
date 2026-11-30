@@ -37,17 +37,10 @@ param(
 $ErrorActionPreference = 'Continue'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
+# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream-env.ps1).
+. (Join-Path $PSScriptRoot 'opendream-env.ps1')
 function Find-Dotnet {
-    if ($env:DOTNET_EXE -and (Test-Path $env:DOTNET_EXE)) { return $env:DOTNET_EXE }
-    if ($env:DOTNET_ROOT) {
-        $candidate = Join-Path $env:DOTNET_ROOT 'dotnet.exe'
-        if (Test-Path $candidate) { return $candidate }
-    }
-    $sibling = Join-Path (Split-Path $RepoRoot -Parent) 'dotnet\dotnet.exe'
-    if (Test-Path $sibling) { return $sibling }
-    $onPath = Get-Command dotnet -ErrorAction SilentlyContinue
-    if ($onPath) { return $onPath.Source }
-    return $null
+    try { return (Get-OpenDreamDotnet) } catch { Write-Host "ERROR: $($_.Exception.Message)"; return $null }
 }
 
 $dotnet = Find-Dotnet
