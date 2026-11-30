@@ -165,6 +165,53 @@ and `PORT` to the port the `aurora-db` container publishes (`DB_PORT` in the
 naming that database and waits 10 seconds before it starts; check the name
 and let it go on.
 
+## Discord status bot
+
+The bot that shows the server's status in Discord (`scripts\discord_status_bot.py`)
+works with both engines. On BYOND the game starts it once the world is ready.
+OpenDream cannot start programs from the game, so `run-opendream` starts the bot
+just before the server and stops it when the server exits. The `start-server.bat`
+and `start-server.sh` of a server package do the same; a package carries no bot
+token, so the host sets the bot up as below, under `game\`.
+
+`run-opendream` starts the bot only when:
+
+* `config\discord_status_bot.json` exists: copy
+  `config\example\discord_status_bot.json` there and put the bot's token in it;
+* `DISCORD_STATUS_BOT_AUTOSTART` is defined in `code\_compile_options.dm`, as it
+  is by default;
+* Python with discord.py is installed (`pip install discord.py`), as on BYOND;
+* no other copy of the bot runs on this PC. A bot left running by an earlier
+  server in this folder is stopped and replaced. A bot you started by hand, or
+  one from another folder such as the live server's, is left alone, and no
+  second bot starts.
+
+It prints one line saying what it did. The bot's own log is
+`data\discord_status_bot.log`. A second folder made as in "Use a second folder,
+not the live one" has no `config\discord_status_bot.json`, so no bot starts there.
+
+The bot that `run-opendream` starts asks this OpenDream server only. Started any
+other way (by the game on BYOND, or by hand), the bot finds the server by
+itself: with `game_engine` set to `auto` (the default), it asks BYOND at
+`game_host`:`game_port` and OpenDream at `127.0.0.1:25567`
+(`opendream_topic_port`), and reports whichever answers. OpenDream answers on
+127.0.0.1 only, so the bot runs on the server's PC. Join links in its posts
+follow the engine: `byond://` on BYOND; on OpenDream an `ss14://` link for the
+Space Station 14 launcher and the plain address for FS13.Login. While the
+server boots, the bot shows "waiting for server".
+
+To see what the bot sees, without Discord:
+
+```
+python scripts\discord_status_bot.py --once
+```
+
+It prints the engine that answered and the status.
+
+Closing the server's window leaves the bot running, showing the server as
+offline, until the next start replaces it. `scripts\discord_bot_stop.bat` stops
+every copy of the bot on this PC.
+
 ## Running it on another machine
 
 On your own PC the repository folder is the server. A server package is only

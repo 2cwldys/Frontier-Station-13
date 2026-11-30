@@ -17,6 +17,13 @@ without tripping abuse detection. It reads the same globals as
 /world/proc/update_status() (world.dm), so this bot and the BYOND hub listing
 can never disagree.
 
+Both engines answer it over BYOND's topic wire format: BYOND (DreamDaemon) on
+the game port, OpenDream on a topic port of its own (cvar opendream.topic_port,
+default 25567), which it opens on 127.0.0.1 only -- so a bot for an OpenDream
+server runs on the same machine as the server. game_engine in the config names
+one engine, or is "auto" (the default): ask both, report whichever answers.
+Join links in the bot's posts follow the engine that answered.
+
 Run it alongside the server, by hand or as a service. Nothing in the round
 depends on it; if the bot dies the game does not care. If the game goes
 down (or is still coming up), the bot goes red/yellow and just keeps
@@ -33,6 +40,11 @@ Usage:
 
   python scripts/discord_status_bot.py            # run the bot
   python scripts/discord_status_bot.py --once     # one poll, print, exit (no Discord)
+  python scripts/discord_status_bot.py --once --engine opendream   # ask OpenDream only
+
+On BYOND the game starts and stops it (DISCORD_STATUS_BOT_AUTOSTART,
+persistence_discord_bot.dm); on OpenDream the server's start script does
+(scripts/opendream/discord-bot.ps1, called by run-opendream.ps1).
 """
 
 import argparse
@@ -102,6 +114,16 @@ PRESENCE_REASSERT_SECONDS = 300
 TOPIC_MAGIC = b"\x00\x83"
 TOPIC_TYPE_FLOAT = 0x2A
 TOPIC_TYPE_STRING = 0x06
+
+# OpenDream speaks the same wire format (OpenDreamRuntime/DreamManager.Connections.cs
+# in the engine), on its own port -- cvar opendream.topic_port -- bound to
+# 127.0.0.1 only. That port is not the one players join (1212 by default).
+OPENDREAM_TOPIC_HOST = "127.0.0.1"
+OPENDREAM_TOPIC_PORT = 25567
+
+# game_engine values: one engine, or "auto" for whichever of the two answers.
+ENGINE_CHOICES = ("auto", "byond", "opendream")
+ENGINE_NAMES = {"byond": "BYOND", "opendream": "OpenDream"}
 
 
 class TopicError(Exception):
@@ -190,6 +212,94 @@ def fetch_status(host, port, timeout=10.0):
     if not isinstance(data, dict):
         raise TopicError("response carried no data object")
     return data
+
+
+def engine_setting(value):
+    """game_engine as given in the config: auto, byond or opendream. Anything else is auto."""
+    engine = str(value or "auto").strip().lower()
+    if engine not in ENGINE_CHOICES:
+        print(f"[warn] game_engine '{value}' is not one of {', '.join(ENGINE_CHOICES)} "
+              "-- using auto.", flush=True)
+        return "auto"
+    return engine
+
+
+def status_endpoints(engine, byond_host, byond_port, opendream_host, opendream_port):
+    """
+    The (engine, host, port) endpoints to ask for get_serverstatus, in the order
+    they are first tried: BYOND's game port, then OpenDream's topic port -- or
+    only the one `engine` names.
+    """
+    endpoints = []
+    if engine in ("auto", "byond"):
+        endpoints.append(("byond", byond_host, int(byond_port)))
+    if engine in ("auto", "opendream"):
+        endpoints.append(("opendream", opendream_host, int(opendream_port)))
+    return endpoints
+
+
+def describe_endpoints(endpoints):
+    """'BYOND 127.0.0.1:6666 or OpenDream 127.0.0.1:25567', for log lines."""
+    return " or ".join(f"{ENGINE_NAMES[engine]} {host}:{port}" for engine, host, port in endpoints)
+
+
+class StatusSource:
+    """
+    Asks each endpoint in turn for get_serverstatus and remembers which answered.
+
+    The endpoint that answered last is asked first next time, so a running
+    server costs one query per poll whichever engine hosts it, and the others
+    are only tried when it does not answer. That is also how the bot follows a
+    server from one engine to the other: the old endpoint stops answering, the
+    new one answers, and from then on the new one is asked first.
+    """
+
+    def __init__(self, endpoints):
+        self.endpoints = list(endpoints)
+        self.current = None
+
+    def fetch(self, timeout):
+        """
+        Returns ((engine, host, port), data) from the first endpoint that answers.
+
+        Raises TopicError when none does: with one endpoint, that endpoint's own
+        error; with several, one message naming each engine's error.
+        """
+        order = list(self.endpoints)
+        if self.current in order:
+            order.remove(self.current)
+            order.insert(0, self.current)
+        errors = []
+        for endpoint in order:
+            engine, host, port = endpoint
+            try:
+                data = fetch_status(host, port, timeout)
+            except TopicError as e:
+                errors.append((engine, e))
+                continue
+            self.current = endpoint
+            return endpoint, data
+        if len(errors) == 1:
+            raise errors[0][1]
+        raise TopicError("; ".join(f"{ENGINE_NAMES[engine]}: {e}" for engine, e in errors))
+
+
+def join_text(engine, host, port):
+    """
+    Markdown telling players how to join the server at host:port, or "" when
+    either is missing.
+
+    BYOND: a byond:// link, which opens Dream Seeker. OpenDream: an ss14://
+    link, which opens the Space Station 14 launcher, and the plain address,
+    which is what FS13.Login takes (--server host:port). Dream Seeker cannot
+    join an OpenDream server, nor the SS14 launcher a BYOND one.
+    """
+    if not host or not port:
+        return ""
+    if engine == "opendream":
+        return (f"[Click to join](ss14://{host}:{port}) with the Space Station 14 launcher, "
+                f"or `{host}:{port}` in FS13.Login")
+    return f"[Click to join](byond://{host}:{port})"
 
 
 def _flag(value):
@@ -491,6 +601,12 @@ def load_config():
         "token": token,
         "host": cfg.get("game_host", "127.0.0.1"),
         "port": int(cfg.get("game_port", 6666)),
+        # Which engine to ask, and where OpenDream answers -- see
+        # status_endpoints(). An existing config without these keys gets
+        # "auto", which still asks game_host:game_port first.
+        "engine": engine_setting(cfg.get("game_engine", "auto")),
+        "opendream_host": cfg.get("opendream_topic_host", OPENDREAM_TOPIC_HOST),
+        "opendream_port": int(cfg.get("opendream_topic_port", OPENDREAM_TOPIC_PORT)),
         # 10s, not 30s: a full persistence save runs ~18 seconds, so anything
         # slower than that can step straight over one and never observe it
         # live. Polling closer together than the save is long guarantees at
@@ -512,14 +628,15 @@ def load_config():
     }
 
 
-def run_once(host, port, save_window=40):
+def run_once(source, save_window=40):
     """--once: prove the Topic path works without involving Discord at all."""
     try:
-        data = fetch_status(host, port)
+        (engine, host, port), data = source.fetch(10.0)
     except TopicError as e:
         print(f"UNREACHABLE: {e}")
         return 1
     text, state = format_presence(data, save_window)
+    print(f"engine:   {ENGINE_NAMES[engine]} ({host}:{port})")
     print(f"presence: Watching {text}")
     print(f"state:    {state}")
     print(f"raw:      {json.dumps(data, indent=2, sort_keys=True)}")
@@ -531,11 +648,17 @@ def main():
     ap.add_argument("--once", action="store_true",
                     help="Poll once, print the result, and exit. Does not touch Discord -- "
                          "use this to check host/port and the Topic wire format first.")
-    ap.add_argument("--host", help="Override game_host from the config.")
-    ap.add_argument("--port", type=int, help="Override game_port from the config.")
+    ap.add_argument("--host", help="Override game_host (BYOND) from the config.")
+    ap.add_argument("--port", type=int, help="Override game_port (BYOND) from the config.")
+    ap.add_argument("--engine", choices=ENGINE_CHOICES,
+                    help="Override game_engine from the config: byond, opendream, or auto "
+                         "(ask both, report whichever answers).")
+    ap.add_argument("--opendream-port", type=int,
+                    help="Override opendream_topic_port from the config.")
     ap.add_argument("--managed", action="store_true",
                     help="Marks this as a SERVER-started bot: writes the PID file so the "
-                         "server may stop it. Passed by scripts/discord_bot_start. Run "
+                         "server may stop it. Passed by scripts/discord_bot_start (BYOND) and "
+                         "scripts/opendream/discord-bot.ps1 (OpenDream). Run "
                          "WITHOUT it and the server will never stop or otherwise touch "
                          "this bot.")
     args = ap.parse_args()
@@ -544,18 +667,29 @@ def main():
     if args.once:
         host = args.host or "127.0.0.1"
         port = args.port or 6666
+        engine = args.engine or "auto"
+        od_host = OPENDREAM_TOPIC_HOST
+        od_port = args.opendream_port or OPENDREAM_TOPIC_PORT
         if CONFIG_PATH.exists():
             try:
                 cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8-sig"))
                 host = args.host or cfg.get("game_host", host)
                 port = args.port or int(cfg.get("game_port", port))
+                engine = args.engine or engine_setting(cfg.get("game_engine", engine))
+                od_host = cfg.get("opendream_topic_host", od_host)
+                od_port = args.opendream_port or int(cfg.get("opendream_topic_port", od_port))
             except (json.JSONDecodeError, ValueError):
                 pass
-        return run_once(host, port)
+        return run_once(StatusSource(status_endpoints(engine, host, port, od_host, od_port)))
 
     cfg = load_config()
-    host = args.host or cfg["host"]
-    port = args.port or cfg["port"]
+    source = StatusSource(status_endpoints(
+        args.engine or cfg["engine"],
+        args.host or cfg["host"],
+        args.port or cfg["port"],
+        cfg["opendream_host"],
+        args.opendream_port or cfg["opendream_port"],
+    ))
 
     # Refuse to become a second bot. Two instances sharing one token both push
     # presence and fight over it. Checked here rather than in the wrappers so
@@ -596,6 +730,9 @@ def main():
     # Has this bot EVER reached the server? Until it has, "unreachable" means
     # "not up yet", not "went down" -- see the cold-start handling in poll().
     contacted = {"ever": False}
+    # The (engine, host, port) that answered the last good poll, so a change of
+    # engine is logged once rather than on every poll.
+    answering = {"endpoint": None}
 
     milestones = (MilestoneTracker(cfg["milestone_window"])
                   if (cfg["milestone_enabled"] and cfg["milestone_channel"]) else None)
@@ -632,7 +769,7 @@ def main():
 
     shard_lifecycle = {"last_id": _load_last_shard_lifecycle()}
 
-    async def post_shard_advert(data):
+    async def post_shard_advert(data, engine):
         """
         Posts a new shard's join link, if there's one this bot hasn't
         already posted -- same delivery reasoning as post_advert() (the
@@ -641,6 +778,9 @@ def main():
         own doc comment, shards.dm) -- dedup here is purely "is this a
         newer id than the last one I posted", so a shard created while this
         bot was offline still gets announced once it reconnects.
+
+        The join link follows `engine`, the engine that answered this poll
+        (join_text()).
 
         Never raises: a failed post must not take down the presence loop.
         """
@@ -663,18 +803,18 @@ def main():
         shard_id = str(data.get("shard_advert_shard_id") or "a new shard")
         host = str(data.get("shard_advert_host") or "")
         port = str(data.get("shard_advert_port") or "")
-        join_url = f"byond://{host}:{port}" if host and port else None
+        join = join_text(engine, host, port)
 
         try:
             # Join link as a markdown hyperlink inside the description, not
             # a native Discord Button -- Discord's button URL validation
-            # commonly rejects non-http(s) schemes like byond:// (the same
-            # reason tools/discord_rpc's own Rich Presence button needs an
-            # https-redirector workaround), while a plain markdown link in
-            # an embed/message renders and works fine with any scheme.
+            # commonly rejects non-http(s) schemes like byond:// and ss14://
+            # (the same reason tools/discord_rpc's own Rich Presence button
+            # needs an https-redirector workaround), while a plain markdown
+            # link in an embed/message renders and works fine with any scheme.
             description = f"**{shard_id}** is now available."
-            if join_url:
-                description += f"\n[Click to join]({join_url})"
+            if join:
+                description += f"\n{join}"
             embed = discord.Embed(
                 description=description,
                 colour=0x3B83BD,
@@ -854,7 +994,7 @@ def main():
             # Calling it inline would stall discord.py's gateway heartbeat for
             # that whole time, which at a short poll interval is enough to get
             # the bot disconnected.
-            data = await asyncio.to_thread(fetch_status, host, port, cfg["timeout"])
+            endpoint, data = await asyncio.to_thread(source.fetch, cfg["timeout"])
         except Exception as e:
             if not isinstance(e, TopicError):
                 print(f"[poll] unexpected error (treating as a miss so "
@@ -914,6 +1054,11 @@ def main():
             contacted["ever"] = True
             print("[poll] first contact with the server -- normal reporting from here.",
                   flush=True)
+        if endpoint != answering["endpoint"]:
+            answering["endpoint"] = endpoint
+            engine, answer_host, answer_port = endpoint
+            print(f"[poll] status from {ENGINE_NAMES[engine]} at {answer_host}:{answer_port}",
+                  flush=True)
         # A separate try from here down: the GAME poll already succeeded, so
         # nothing past this point is a connectivity miss -- an error in
         # announce()/apply() is a Discord-side problem (rate limit, bad
@@ -926,7 +1071,7 @@ def main():
             # Only on a successful poll -- an unreachable server has no count.
             await announce(data.get("players", 0))
             await post_advert(data)
-            await post_shard_advert(data)
+            await post_shard_advert(data, endpoint[0])
             await post_shard_lifecycle(data)
             # Window = one full poll cycle plus the timeout, so a save is still
             # reported as current on the next poll even when the poll that would
@@ -943,7 +1088,7 @@ def main():
 
     @client.event
     async def on_ready():
-        print(f"Connected as {client.user}. Polling {host}:{port} "
+        print(f"Connected as {client.user}. Polling {describe_endpoints(source.endpoints)} "
               f"every {cfg['poll']}s.", flush=True)
 
         # Resolved once, not per poll -- a REST round-trip every 10s would be

@@ -18,7 +18,8 @@
                                              from disk (icons, sounds, maps, html,
                                              tgui bundles, interface, config, ...)
                                              and rust_g64.dll / librust_g64.so
-        start-server.bat / start-server.sh   runs the server on the game
+        start-server.bat / start-server.sh   runs the server on the game, and the
+                                             Discord status bot beside it
         README.txt                           what this is, how to start it, what
                                              to tell players
 
@@ -31,7 +32,8 @@
     Credentials never ship: config\dbconfig.txt, central_dbconfig.txt,
     central_dbconfig_admin.txt, api_token.txt and authconfig.txt are replaced
     by their config\example\ versions where one exists and dropped otherwise,
-    so the host fills in its own. config.txt is copied as-is (review it).
+    so the host fills in its own. config\discord_status_bot.json (the Discord
+    bot's token) is dropped. config.txt is copied as-is (review it).
 
     With -Client a player download is made for people who do not use the SS14
     launcher (the game's icons, sounds and interface are streamed by the server
@@ -207,6 +209,13 @@ foreach ($secret in @('dbconfig.txt', 'central_dbconfig.txt', 'central_dbconfig_
         Write-Host "    config\$secret -> removed (no example to substitute; the host creates its own)"
     }
 }
+# The Discord status bot's config holds this machine's bot token, and its presence is what makes
+# start-server start the bot: dropped, so a host sets up its own bot from config\example\.
+$botConfig = Join-Path $gameOut 'config\discord_status_bot.json'
+if (Test-Path $botConfig) {
+    Remove-Item $botConfig -Force
+    Write-Host '    config\discord_status_bot.json -> removed (it holds the bot token; the host makes its own from config\example\)'
+}
 # Nothing from this checkout's live data belongs in a package.
 Remove-Item -Recurse -Force (Join-Path $gameOut 'data') -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path (Join-Path $gameOut 'data') | Out-Null
@@ -232,11 +241,66 @@ $exe = if ($Platform -eq 'win-x64') { 'Robust.Server.exe' } else { 'Robust.Serve
 set AUTH_SERVER=
 set AUTH_ARGS=
 if not "%AUTH_SERVER%"=="" set AUTH_ARGS=--cvar auth.server=%AUTH_SERVER%
+:: The Discord status bot (game\scripts\discord_status_bot.py) is started just before the
+:: server and stopped when it exits; discord-bot.ps1 says why when it starts none.
+set "DISCORD_BOT=%~dp0game\scripts\opendream\discord-bot.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%DISCORD_BOT%" -Action Start
+set "DISCORD_BOT_STARTED=%ERRORLEVEL%"
 :: build.fork_id names the client build this server belongs to; FS13.Login compares it
 :: with the player's client\client-version.txt and updates the client when they differ.
 cd /d "%~dp0engine\OpenDreamServer_$Platform"
 $exe --cvar opendream.json_path="%~dp0game\aurorastation.json" --cvar build.fork_id=fs13-$engineStamp %AUTH_ARGS% %*
+set "SERVER_EXIT=%ERRORLEVEL%"
+if "%DISCORD_BOT_STARTED%"=="0" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%DISCORD_BOT%" -Action Stop
+exit /b %SERVER_EXIT%
 "@ | Set-Content -Path (Join-Path $Output 'start-server.bat') -Encoding ASCII
+
+# start-server.sh's Discord status bot block: bash as written, no PowerShell expansion.
+$discordBotSh = @'
+# The Discord status bot (game/scripts/discord_status_bot.py) is started just before the server,
+# as the game itself does on BYOND, and stopped when this script exits. It starts only with
+# game/config/discord_status_bot.json present and DISCORD_STATUS_BOT_AUTOSTART defined in
+# game/code/_compile_options.dm, and not while another copy runs on this machine; a --managed bot
+# left running by an earlier start of this server is stopped first.
+BOT_DIR="$HERE/game"
+BOT_PIDFILE="$BOT_DIR/data/discord_status_bot.pid"
+BOT_LOCKFILE="$BOT_DIR/data/discord_status_bot.lock"
+BOT_PID=""
+if [ ! -f "$BOT_DIR/config/discord_status_bot.json" ]; then
+    echo "Discord status bot: no game/config/discord_status_bot.json -- not starting."
+elif ! grep -Eq '^[[:space:]]*#define[[:space:]]+DISCORD_STATUS_BOT_AUTOSTART([[:space:]]|$)' "$BOT_DIR/code/_compile_options.dm" 2>/dev/null; then
+    echo "Discord status bot: DISCORD_STATUS_BOT_AUTOSTART is not defined in game/code/_compile_options.dm -- not starting."
+elif ! command -v python3 >/dev/null 2>&1; then
+    echo "Discord status bot: python3 not found (Python with discord.py is needed) -- not starting."
+else
+    OLD_PID="$(cat "$BOT_PIDFILE" 2>/dev/null)"
+    if [ -n "$OLD_PID" ] && [ -r "/proc/$OLD_PID/cmdline" ] && tr '\0' ' ' < "/proc/$OLD_PID/cmdline" | grep -q 'discord_status_bot\.py.*--managed'; then
+        kill "$OLD_PID" 2>/dev/null; sleep 1; kill -9 "$OLD_PID" 2>/dev/null
+        echo "Discord status bot: stopped PID $OLD_PID, left running by an earlier start of this server."
+    fi
+    if pgrep -f 'discord_status_bot\.py' >/dev/null 2>&1; then
+        echo "Discord status bot: another copy is running on this machine -- not starting a second one."
+    else
+        rm -f "$BOT_PIDFILE" "$BOT_LOCKFILE"
+        mkdir -p "$BOT_DIR/data"
+        nohup python3 "$BOT_DIR/scripts/discord_status_bot.py" --managed --engine opendream >> "$BOT_DIR/data/discord_status_bot.log" 2>&1 &
+        BOT_PID=$!
+        echo "Discord status bot: launch requested. Check game/data/discord_status_bot.log for whether it connected."
+    fi
+fi
+stop_discord_bot() {
+    [ -n "$BOT_PID" ] || return 0
+    kill "$BOT_PID" 2>/dev/null && echo "Discord status bot: stopped PID $BOT_PID."
+    for f in "$BOT_PIDFILE" "$BOT_LOCKFILE"; do
+        [ "$(cat "$f" 2>/dev/null)" = "$BOT_PID" ] && rm -f "$f"
+    done
+    return 0
+}
+trap stop_discord_bot EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+'@
 
 @"
 #!/usr/bin/env bash
@@ -251,9 +315,10 @@ $exe --cvar opendream.json_path="%~dp0game\aurorastation.json" --cvar build.fork
 AUTH_SERVER="`${AUTH_SERVER:-}"
 AUTH_ARGS=()
 [ -n "`$AUTH_SERVER" ] && AUTH_ARGS=(--cvar "auth.server=`$AUTH_SERVER")
+HERE="`$(cd "`$(dirname "`${BASH_SOURCE[0]}")" && pwd)"
+$discordBotSh
 # build.fork_id names the client build this server belongs to; FS13.Login compares it
 # with the player's client/client-version.txt and updates the client when they differ.
-HERE="`$(cd "`$(dirname "`${BASH_SOURCE[0]}")" && pwd)"
 cd "`$HERE/engine/OpenDreamServer_$Platform"
 chmod +x ./$exe 2>/dev/null
 ./$exe --cvar opendream.json_path="`$HERE/game/aurorastation.json" --cvar build.fork_id=fs13-$engineStamp "`${AUTH_ARGS[@]}" "`$@"
@@ -281,6 +346,11 @@ BEFORE FIRST START
      scripts\opendream\auth-server), set AUTH_SERVER at the top of start-server.bat/.sh to
      its address and give players the client download made with
      export-opendream.ps1 -Client (or tell them to point the SS14 launcher at it).
+  5. Discord status bot (optional): copy game\config\example\discord_status_bot.json to
+     game\config\discord_status_bot.json and put your bot's token in it. start-server.bat/.sh
+     then start the bot just before the server and stop it when the server exits. It needs
+     Python 3 with discord.py (pip install discord.py) and runs on this machine: OpenDream
+     answers its status queries on 127.0.0.1 only. This package carries no bot token.
 
 WHAT PLAYERS NEED
   Either the Space Station 14 launcher (direct connect to this server's address and

@@ -13,6 +13,13 @@
  * below therefore call a *_bg-style wrapper (scripts/discord_bot_start.*)
  * whose whole job is to background the real process and return immediately --
  * the same arrangement deploy_bg.bat/.sh already uses for compiles.
+ *
+ * OpenDream has no shell(), so there the game starts and stops nothing: the
+ * script that starts the server (scripts/opendream/run-opendream.ps1, or
+ * start-server.bat/.sh in a package made by export-opendream.ps1) starts the
+ * bot just before the server and stops it when the server exits, through
+ * scripts/opendream/discord-bot.ps1. discordStatusBotStart() only logs that,
+ * once per boot, and discordStatusBotStop() does nothing.
  */
 
 #ifdef DISCORD_STATUS_BOT_AUTOSTART
@@ -61,6 +68,10 @@
 /// this also cleans up an orphan left behind by a DreamDaemon that died
 /// without ever reaching Shutdown().
 /datum/controller/subsystem/persistence/proc/discordStatusBotStart()
+#ifdef OPENDREAM
+	log_subsystem_persistence_info("Discord bot: not started by the game on OpenDream -- the server's start script (scripts/opendream/run-opendream.ps1, or start-server.bat/.sh in an exported package) starts it and stops it when the server exits.")
+	return FALSE
+#else
 	if(!_discordBotSecurityOK())
 		log_subsystem_persistence_warning("Discord bot: not starting -- server security level is Safe/Ultrasafe, which blocks the shell-out. Set it to Trusted to enable.")
 		return FALSE
@@ -76,12 +87,16 @@
 
 	log_subsystem_persistence_info("Discord bot: launch requested.")
 	return TRUE
+#endif
 
 /// Stops the status bot. Called from Shutdown(), but ONLY when the process is
 /// genuinely ending -- see GLOB.world_shutdown_is_hard. A soft round reboot
 /// runs Shutdown() too, and killing the bot there would drop and rebuild its
 /// Discord connection every single round for no reason.
 /datum/controller/subsystem/persistence/proc/discordStatusBotStop()
+#ifdef OPENDREAM
+	return FALSE
+#else
 	if(!GLOB.world_shutdown_is_hard)
 		return FALSE
 	if(!_discordBotSecurityOK())
@@ -95,5 +110,6 @@
 		return FALSE
 	log_subsystem_persistence_info("Discord bot: stop requested.")
 	return TRUE
+#endif
 
 #endif

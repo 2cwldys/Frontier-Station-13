@@ -206,12 +206,17 @@ drydock. The persistence round trip against a database. The Linux packages.
 **Known gaps**, largest first:
 
 * **Shell-outs do not run.** OpenDream has no `shell()`, so `world.shelleo()`
-  cannot start anything. Affected: the Discord status bot, in-game database
-  backups (`persistence_backups.dm`), the admin deploy verb and the shard admin
-  verbs. The host-side equivalents still work: `scripts\db_schedule_backups.ps1`
-  registers the daily `db_backup.ps1` task, and `scripts\discord_bot_start.bat`
-  starts the bot by hand. The fix belongs in the engine fork: an implementation
-  of `shell()`.
+  cannot start anything. Affected: in-game database backups
+  (`persistence_backups.dm`), the admin deploy verb and the shard admin verbs.
+  The host-side equivalent still works: `scripts\db_schedule_backups.ps1`
+  registers the daily `db_backup.ps1` task. The fix belongs in the engine fork:
+  an implementation of `shell()`. The Discord status bot does not wait for it:
+  `run-opendream` (and `start-server` in a package) starts the bot beside the
+  server and stops it when the server exits, and the bot finds the server on
+  either engine ([opendream/RUNNING-A-SERVER.md](opendream/RUNNING-A-SERVER.md),
+  "Discord status bot"). A running server answered the bot's status query on
+  its topic port; the engine choice and the start and stop scripts were checked
+  against stand-ins. Not yet run end to end with a server.
 * **Boot time.** 10 to 16 minutes to "Initializations complete". The persistence
   station wipe (`persistence_disable_station`, about 195,000 `ChangeTurf` calls
   over three 255x255 z-levels) is 7 to 13 minutes of it.

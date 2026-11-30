@@ -15,6 +15,9 @@
     Compile first: scripts\opendream\build-opendream.ps1. Any extra arguments are passed
     straight to the server (e.g. --cvar net.port=1212).
 
+    The Discord status bot is started just before the server and stopped when it exits
+    (discord-bot.ps1), as the game itself does on BYOND.
+
 .PARAMETER Port
     UDP/HTTP port the server listens on (Robust cvar net.port). Default: the
     engine's default (1212).
@@ -133,6 +136,12 @@ $engineSha = (git -C $engineRoot rev-parse --short HEAD 2>$null)
 if ($engineSha) { $dotnetArgs += @('--cvar', "build.fork_id=fs13-$engineSha") }
 if ($ServerArgs) { $dotnetArgs += $ServerArgs }
 
+# The game cannot start programs on OpenDream, so the Discord status bot is started here and
+# stopped when the server exits; discord-bot.ps1 says why when it starts none.
+$discordBot = Join-Path $PSScriptRoot 'discord-bot.ps1'
+& $discordBot -Action Start
+$discordBotStarted = ($LASTEXITCODE -eq 0)
+
 Write-Host ">>> cd $engineRoot"
 Write-Host ">>> $dotnet $($dotnetArgs -join ' ')"
 Push-Location $engineRoot
@@ -142,4 +151,5 @@ try {
 }
 finally {
     Pop-Location
+    if ($discordBotStarted) { & $discordBot -Action Stop }
 }
