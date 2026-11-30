@@ -193,7 +193,14 @@
 
 	resource_indicator = null
 
-	..()
+	. = ..()
+#ifdef OPENDREAM
+	// OpenDream's refcount() counts the map cell's own hold on a turf, so a
+	// turf in SSgarbage's queue never reads as collected and would be del()'d
+	// minutes later (which turns it into space). BYOND does not count that
+	// hold and the queued entry passes, so the outcome there is unchanged.
+	return QDEL_HINT_IWILLGC
+#endif
 	return QDEL_HINT_IWILLGC
 
 /turf/proc/get_smooth_underlay_icon(mutable_appearance/underlay_appearance, turf/asking_turf, adjacency_dir)

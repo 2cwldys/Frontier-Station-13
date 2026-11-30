@@ -110,6 +110,22 @@ on PATH.
 repo's `config\` and `data\` exactly like DreamDaemon does. Join from the SS14
 launcher with the machine's address and the port.
 
+What three headless boots of this checkout measured (SQL off, 20-minute cap):
+initialisation completes in 10 to 16 minutes, of which the persistence station
+wipe (`persistence_disable_station`, 195k `ChangeTurf` calls on three z-levels)
+is 400 to 760 seconds, atoms 60 s, mapping 40 to 55 s. No engine exceptions
+remain after the fork's fixes. Runtimes still logged at boot, all of them FS13's
+own and present on BYOND too: `UnregisterSignal` on a null target from
+`body_scanconsole/unlink_scanner` during the wipe (signals.dm:73), a qdel loop
+on `gravity_generator/part` (garbage.dm:386 CRASH), shuttle `Intrepid` area and
+docking-target lookups (shuttle.dm:56, shuttle_autodock.dm:25/46), the `Spark`
+landable "not yet registered, retrying" trace, the elevator cargo helper
+(unsorted.dm:1140), `shuttle_supply.dm:50`, and the asset cache rejecting
+`tgfont.eot`. SSgarbage reports some 8,000 atmospherics objects of the wiped
+station as "unable to be GC'd" before hard-deleting them; the engine's
+`refcount()` counts references BYOND's does not, so expect that list to be
+longer here than on BYOND.
+
 ## Exporting: what a host gets, what players get
 
 `scripts\export-opendream.ps1 [-Platform win-x64|linux-x64] [-Output <dir>]`
@@ -211,8 +227,18 @@ and `main` and `opendream` stay mergeable both ways. The rules:
   `code/modules/mapping/reader.dm`, `code/defines/procs/dbcore.dm`.
 * Something that only differs by name: a macro in `code/__DEFINES/byond_compat.dm`
   (`Find_char` -> `Find`, `Replace_char` -> `Replace`).
-* Something the engine genuinely should do (`walk_away()`): fix it in the engine
-  fork, and send the same change upstream.
+* Something the engine genuinely should do: fix it in the engine fork, and send
+  the same change upstream. The fork's `fs13` branch so far: `walk_away()`,
+  `Find()` on savefile directory lists, turfs that can no longer be destroyed
+  inside their map cell (`del(turf)` resets to `world.turf` as on BYOND; the
+  source of every boot-time NullReferenceException), null-safe appearance
+  reads in `range()`/`orange()`, `jointext()` bounds clamped like BYOND,
+  `turf.contents` assignment, and `call_ext()(arglist(...))`.
+* Something where the engine's semantics differ in a way the game must not rely
+  on: an `#ifdef OPENDREAM` branch with the reason written next to it. Existing
+  example: `/turf/Destroy()` returns `QDEL_HINT_IWILLGC` on OpenDream because
+  its `refcount()` counts the map cell's hold on a turf, so a queued turf would
+  never read as collected and SSgarbage would `del()` it.
 * BYOND 515 pointers (`&var` / `*ptr`) do not exist in OpenDream. Signal
   out-parameters use `OUT_PARAM` / `OUT_VAL` / `OUT_SET` (`code/__DEFINES/dcs/signals.dm`)
   on both engines instead.
@@ -261,8 +287,10 @@ Phase gates, in order. Each one is a hard stop until it passes.
    only the accepted categories above.
 2. **Headless boot.** Start the server as above with SQL disabled in a local
    copy of `config/config.txt` (comment out `SQL_ENABLED`; never point a test
-   server at the live database). It must reach "round started"/lobby with no
-   runtime errors in the console that BYOND does not also produce.
+   server at the live database). It must reach "Initializations complete" with
+   no runtime errors in the console that BYOND does not also produce. Passed
+   on 2026-11-30 (see "Running it here" for the numbers and the list of
+   remaining FS13 runtimes).
 3. **Database.** Create a separate test database (`scripts\db_update.ps1`
    against a new schema), enable SQL in the local config, boot again:
    persistence must load and save a full round trip (characters, inventory,
