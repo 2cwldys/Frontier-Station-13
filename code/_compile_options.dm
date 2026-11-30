@@ -414,6 +414,34 @@
 #define GOONCHAT_FONT_SIZE 21
 
 // ============================================================
+// ENGINE TARGET: BYOND or OpenDream
+// ============================================================
+// Which engine a build runs on is decided by the compiler, not by a define
+// set here: OpenDream's DMCompiler predefines OPENDREAM, BYOND's DreamMaker
+// never does. Every engine-specific line in the codebase hangs off that one
+// macro -- `#ifdef OPENDREAM` for the OpenDream branch, `#ifndef OPENDREAM`
+// for the BYOND one -- so the same tree compiles for both engines
+// (scripts/dual-compile.ps1 checks exactly that; docs/OPENDREAM.md has the
+// rules, the accepted warnings and the test flow).
+//
+// Do NOT uncomment this for a BYOND build: DreamMaker would compile the
+// OpenDream branches (the 64-bit rust_g64.dll lookup, the regex Find/Replace
+// aliases, the stubbed BYOND-native MySQL client, ...) against an engine that
+// has none of that. It is listed here, like the other build toggles, so the
+// switch is discoverable and so the OpenDream paths can be deliberately
+// lint-compiled with DreamMaker when someone needs to.
+// #define OPENDREAM
+
+// A plain OpenDream compile is a real, runnable server build. The extra
+// coverage defines code/__linters.dm adds for the CI lint compile (TESTING,
+// UNIT_TEST, DEBUG, ...) only switch on when CIBUILDING is passed as well,
+// which the lint job and the unit-test runs do. UNIT_TEST on its own would
+// boot the server into the unit-test harness instead of the game.
+#if defined(OPENDREAM) && defined(UNIT_TEST) && !defined(CIBUILDING)
+	#error OpenDream build has UNIT_TEST defined without CIBUILDING: it would start the unit-test harness, not the game. Pass --define=CIBUILDING for a lint/test compile, or drop UNIT_TEST.
+#endif
+
+// ============================================================
 // END FRONTIER STATION -- everything below this line is unmodified
 // upstream Aurora.3 build tooling (PRELOAD_RSC, TESTING/UNIT_TEST/
 // CIBUILDING/CBT setup). Add new fork-specific defines above this point,

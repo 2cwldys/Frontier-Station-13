@@ -13,6 +13,7 @@ import Juke from './juke/index.js';
 import { bun, bunRoot } from './lib/bun';
 import { DreamDaemon, DreamMaker, NamedVersionFile } from './lib/byond';
 import { downloadFile } from './lib/download';
+import { BuildEngine, DMCompiler, OpenDreamServer } from './lib/opendream';
 import { formatDeps } from './lib/helpers';
 import { prependDefines } from './lib/tgs';
 
@@ -112,6 +113,40 @@ export const DmTarget = new Juke.Target({
       warningsAsErrors: get(WarningParameter).includes('error'),
       ignoreWarningCodes: get(NoWarningParameter),
       namedDmVersion: get(DmVersionParameter),
+    });
+  },
+});
+
+/** Builds the OpenDream engine (engine/ submodule): compiler and server. */
+export const EngineTarget = new Juke.Target({
+  executes: () => BuildEngine(),
+});
+
+/** Compiles the game with OpenDream's DMCompiler into aurorastation.json. */
+export const OpenDreamTarget = new Juke.Target({
+  parameters: [DefineParameter, WarningParameter],
+  dependsOn: ({ get }) => [
+    get(DefineParameter).includes('ALL_TEMPLATES') && DmMapsIncludeTarget,
+  ],
+  inputs: [
+    '_maps/map_files/generic/**',
+    'code/**',
+    'html/**',
+    'icons/**',
+    'interface/**',
+    'maps/**/*.dm',
+    'sound/**',
+    'tgui/public/tgui.html',
+    `${DME_NAME}.dme`,
+  ],
+  outputs: [`${DME_NAME}.json`],
+  executes: async ({ get }) => {
+    await DMCompiler(`${DME_NAME}.dme`, {
+      defines: ['CBT', ...get(DefineParameter)],
+      // Same DM_VERSION/DM_BUILD the BYOND build is pinned to, so every
+      // version-conditional block in the code takes the same path on both.
+      dmVersion: `${dependencies.BYOND_MAJOR}.${dependencies.BYOND_MINOR}`,
+      warningsAsErrors: get(WarningParameter).includes('error'),
     });
   },
 });
@@ -314,6 +349,21 @@ export const ServerTarget = new Juke.Target({
       namedDmVersion: get(DmVersionParameter),
     };
     await DreamDaemon(options, port, '-trusted');
+  },
+});
+
+export const OpenDreamBuildTarget = new Juke.Target({
+  dependsOn: [TguiTarget, OpenDreamTarget],
+});
+
+export const OpenDreamServerTarget = new Juke.Target({
+  parameters: [PortParameter],
+  dependsOn: [OpenDreamBuildTarget],
+  executes: async ({ get }) => {
+    await OpenDreamServer({
+      jsonFile: `${DME_NAME}.json`,
+      port: get(PortParameter),
+    });
   },
 });
 

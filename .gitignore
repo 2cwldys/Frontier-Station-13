@@ -9,6 +9,13 @@ Thumbs.db
 *.backup
 *.before
 build_log.txt
+# OpenDream compiler output (DMCompiler) and its preprocessor dump
+/aurorastation.json
+/preprocessor_dump.dm
+# debug symbols of the 64-bit rust_g build (the .dll itself is tracked)
+/rust_g64.pdb
+# scripts/export-opendream.ps1 output
+/exports/
 
 __pycache__/
 *.py[cod]

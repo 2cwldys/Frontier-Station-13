@@ -31,7 +31,12 @@ Nothing should ever be included before this file.
 //OpenDream, only included if OPENDREAM is defined, as otherwise SpacemanDMM isn't happy about the pragma directives
 #include "___linters\odlint.dm"
 
-//Defines to extend OpenDream code coverage
+// Defines to extend OpenDream code coverage -- for the CI lint compile only,
+// which passes CIBUILDING. A plain OpenDream compile is a real, runnable
+// build; with these on it would be a unit-test run that aborts the world at
+// startup (ss_test.dm takes over /world/Error() and del()s the world when no
+// test config is present).
+#if defined(CIBUILDING)
 #define DEBUG
 #define TIMER_DEBUG
 #define TESTING
@@ -45,5 +50,6 @@ Nothing should ever be included before this file.
 #define AMAP
 #define ENABLE_SUNLIGHT
 #define ENABLE_KILL_MISSIONS
+#endif //CIBUILDING
 
 #endif //OPENDREAM

@@ -14,6 +14,11 @@ echo "FLYWAY_BUILD=$FLYWAY_BUILD" >> "$GITHUB_ENV"
 export SPACEMAN_DMM_VERSION=suite-1.11
 echo "SPACEMAN_DMM_VERSION=$SPACEMAN_DMM_VERSION" >> "$GITHUB_ENV"
 
+# .NET SDK that builds the OpenDream engine (engine/ submodule; its global.json
+# pins 10.0.100 with latestFeature roll-forward, so any 10.0.x SDK works)
+export DOTNET_SDK_VERSION=10.0.404
+echo "DOTNET_SDK_VERSION=$DOTNET_SDK_VERSION" >> "$GITHUB_ENV"
+
 #node version
 export NODE_VERSION=20
 echo "NODE_VERSION=$NODE_VERSION" >> "$GITHUB_ENV"

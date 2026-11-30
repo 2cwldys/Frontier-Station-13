@@ -1,0 +1,282 @@
+# Running Frontier Station 13 on OpenDream
+
+FS13 is moving from BYOND to [OpenDream](https://github.com/OpenDreamProject/OpenDream),
+an MIT-licensed reimplementation of the DM engine built on Space Station 14's
+Robust Toolbox. Players join through the SS14 launcher; no BYOND account is
+involved. BYOND's client cannot connect to an OpenDream server and vice versa,
+so during the transition the two engines run as two servers that share the
+same central database (characters, money, factions and ship schematics carry
+across).
+
+This document is the how-to for the `opendream` branch. The decision record
+and roadmap live in the project plan; the licensing picture is in
+`THIRD_PARTY_LICENSES.md`.
+
+## Layout
+
+| What | Where |
+| --- | --- |
+| Game (this repo, AGPL-3.0) | the repo root, branch `opendream` |
+| Engine: OpenDream fork, MIT | `engine/` submodule (`Frontier-Station-13-OpenDream`, branch `fs13`) |
+| Map editor | `tools/StrongDMM/` submodule (GPL-3.0, pinned release) |
+| 64-bit rust_g for OpenDream | `rust_g64.dll` / `librust_g64.so` beside the 32-bit BYOND ones; `rust_g64.dll.patch` records how it was built |
+| Compiler output | `aurorastation.json` beside the `.dme` (gitignored) |
+
+## Repositories
+
+Three repositories, three licenses, no code crossing between them:
+
+| Repository | License | Holds | Depends on |
+| --- | --- | --- | --- |
+| `Frontier-Station-13` (this one) | AGPL-3.0 | the game: DM code, maps, icons, sounds, tgui, configs, scripts, CI | `engine/` submodule, `tools/StrongDMM/` submodule, 64-bit rust_g binaries built from the Aurora rust-g fork |
+| `Frontier-Station-13-OpenDream` | MIT | the engine fork: upstream OpenDream plus the `fs13` branch with FS13's engine fixes (each also offered upstream) | `RobustToolbox/` submodule (upstream's, MIT), `tools/StrongDMM/` submodule |
+| `SpaiR/StrongDMM` (upstream, not forked) | GPL-3.0 | the map editor | -- |
+
+Rules that keep this compliant: engine code never lands in the game repo and
+game code never lands in the engine repo (AGPL and MIT stay separate programs;
+the game only *runs on* the engine, as it did on BYOND); StrongDMM is only ever
+a pinned submodule, never compiled or linked into either (GPL-3.0 is compatible
+with AGPL-3.0, and inside the MIT repo it is a mere aggregate); every binary
+that is not built from this repo's own sources carries its provenance
+(`rust_g64.dll.patch`, `THIRD_PARTY_LICENSES.md`).
+
+Working-copy layout used for the port (any parent folder works; `..` sibling
+lookup in `scripts/build-opendream.*` assumes this one):
+
+```
+D:\FS13\
+  Frontier-Station-13\             game clone, branch opendream
+    engine\                        -> Frontier-Station-13-OpenDream @ fs13 (submodule)
+    tools\StrongDMM\               -> SpaiR/StrongDMM @ release tag (submodule)
+    rust_g64.dll (+ .patch)        64-bit rust_g for OpenDream
+    aurorastation.json             DMCompiler output (gitignored)
+  Frontier-Station-13-OpenDream\   engine fork clone, branch fs13, remote upstream = OpenDreamProject
+    bin\DMCompiler\                built compiler
+    bin\Content.Server\            built server (OpenDreamServer.dll)
+    RobustToolbox\                 engine's own submodule
+    tools\StrongDMM\
+  rust-g\                          Aurora rust-g at v3.1.0+a1 + allow_non_32bit (source of rust_g64.dll)
+  dotnet\                          .NET 10 SDK (self-contained)
+  rustup\, cargo\                  Rust toolchain for rust_g
+  logs\                            every compile/build/boot log of the port
+```
+
+## Requirements
+
+* .NET SDK pinned in `dependencies.sh` (`DOTNET_SDK_VERSION`, currently 10.0.x).
+  The engine's `global.json` pins 10.0.100 with feature roll-forward.
+* The submodules: `git submodule update --init --recursive`
+  (the engine pulls Robust Toolbox and its own submodules).
+* Everything the BYOND build already needed (bun for tgui, the MySQL database).
+
+## Build and run
+
+Through the normal Juke build (`tools/build/build.bat` / `.sh`):
+
+| Target | Does |
+| --- | --- |
+| `engine` | `dotnet build` of DMCompiler and OpenDreamServer in `engine/` (Release). |
+| `opendream` | Compiles `aurorastation.dme` with DMCompiler into `aurorastation.json`, pinned to the same DM_VERSION/DM_BUILD as the BYOND build. |
+| `opendream-build` | `tgui` + `opendream`. |
+| `opendream-server` | `opendream-build`, then runs the server on the json (`-p <port>` for the port). |
+
+Directly:
+
+```
+scripts\build-opendream.ps1              # OpenDream only: engine lookup, tgui if missing, DMCompiler, summary (also .sh / .bat)
+scripts\build-opendream.ps1 -BuildEngine # ... building the engine submodule first
+scripts\dual-compile.ps1                 # BYOND AND OpenDream -- the merge gate, see below
+cd engine && dotnet bin/Content.Server/OpenDreamServer.dll --cvar opendream.json_path=<abs path>/aurorastation.json
+```
+
+`build-opendream` is the OpenDream counterpart of `debug-compile.ps1` and never
+runs the BYOND compiler; `debug-compile.ps1` never runs OpenDream's. Only
+`dual-compile` runs both.
+
+The server has to be started from the engine directory: Robust mounts its own
+`Resources/` and `bin/Content.Server/` relative to it. OpenDream then switches
+the working directory to the json's folder, so `config/`, `data/` and the native
+libraries resolve exactly as under BYOND.
+
+If the engine binaries live somewhere other than `engine/bin` (for example a
+separate engine checkout), point the scripts and the Juke targets at them with
+`OPENDREAM_BIN_DIR`; `DOTNET_ROOT` or `DOTNET_EXE` select a dotnet that is not
+on PATH.
+
+## Running it here
+
+`scripts\run-opendream.ps1 [-Port N]` starts the server on this checkout's
+`aurorastation.json` (compile first with `build-opendream`). It uses this
+repo's `config\` and `data\` exactly like DreamDaemon does. Join from the SS14
+launcher with the machine's address and the port.
+
+## Exporting: what a host gets, what players get
+
+`scripts\export-opendream.ps1 [-Platform win-x64|linux-x64] [-Output <dir>]`
+builds one deployable folder (default `exports\opendream-<timestamp>`, gitignored):
+
+* `engine\OpenDreamServer_<platform>\` -- the published engine server with the
+  matching client bundled as `Content.Client.zip` ("hybrid ACZ"). That bundle is
+  what the SS14 launcher downloads from the server when a player connects, so
+  **players need nothing but the launcher and the server's address:port**.
+  (A standalone client for people who refuse the launcher is one command in the
+  engine repo: `dotnet run --project OpenDreamPackageTool -- --client --output <dir>`.)
+* `game\` -- `aurorastation.json` plus every resource the server loads at
+  runtime (icons, sounds, maps, html, tgui bundles, interface, config, rust_g64).
+  Development-only material (sources' build tools, SQL migrations, BYOND
+  binaries, `.git`) is left out. `config\dbconfig.txt`, `central_dbconfig*.txt`
+  and `api_token.txt` are replaced by their `config\example\` versions: no
+  credentials ever leave the machine that built the package; the host fills in
+  its own. `data\` ships empty.
+* `start-server.bat` / `start-server.sh` and a `README.txt` with the above.
+
+The BYOND deliverable (`aurorastation.dmb`/`.rsc` for DreamDaemon) is unchanged
+and is not part of this package.
+
+## Accounts, logins and ckeys
+
+A player's `ckey` on OpenDream is their Robust session username
+(`DreamObjectClient.cs`: `ckey = Ckey(Connection.Key)`), and who may hold a
+username is decided by the engine's auth settings, not by BYOND or by us:
+
+| `auth.mode` (server cvar) | Who can join | Username = ckey |
+| --- | --- | --- |
+| `Required` (engine default) | players logged into an account on the auth server named by `auth.server` -- Space Station 14's by default, which is free and has nothing to do with BYOND | their account name: unique and verified |
+| `Optional` | the above, plus unauthenticated guests | guests get a `guest@` prefix, so they can never collide with a real account -- but one guest can type another guest's name |
+| `Disabled` | anyone, any name | whatever they typed |
+
+Plus `auth.allowlocal` (default on): connections from the same machine may skip
+auth even under `Required`, with a `localhost@` prefix -- that is what makes a
+local test need no account at all.
+
+What that means for FS13, whose persistence is keyed entirely by ckey:
+
+* **Fully independent of SS14 and BYOND is possible.** `auth.server` can point
+  at a self-hosted auth server (Space Wizards' `SS14.Auth` is open source), so
+  FS13 can run its own registration, and the client can be shipped as a
+  standalone download (`OpenDreamPackageTool --client`) instead of through the
+  SS14 launcher. Neither is required to start: the launcher plus either SS14
+  accounts (`Required`) or guests (`Optional`) works out of the box.
+* **Never run a persistence server with `Disabled`, and treat `Optional` as
+  testing-only**: a guest can claim any guest name, i.e. any other guest's
+  characters, bank account and ships. `Required` -- against SS14's auth or your
+  own -- is the only mode where a ckey is proof of identity, which is what the
+  presence lock and the central database assume.
+* **Ckey continuity.** A BYOND player's ckey (`ccw2007`) only carries over if
+  their OpenDream account name is the same. Players whose SS14/FS13 account
+  name differs need their rows re-keyed once (an admin "move ckey" tool is a
+  cutover item), otherwise they start fresh. Local tests under `localhost@`
+  likewise create characters under a different ckey than the live one.
+
+## Two servers, one universe (the transition)
+
+BYOND's client cannot join an OpenDream server, so until cutover the game runs
+as two servers. FS13 already has the machinery for exactly that: the central
+database (`SScentraldb`, `docs/cross_server_persistence.md`, `docs/central for
+dummies.txt`). Each server keeps its **own local schema** (world state, turfs,
+machinery, local tables) and shares the **central** one (characters today via
+`CENTRAL_SYNC_CHARACTERS`, with the presence lock guaranteeing a character is
+live on one server at a time; money/factions/ship schematics are on the central
+roadmap and still local). The OpenDream server is therefore just another
+server in the central group -- it is not the Docker "shard" tooling
+(`scripts\central\db_central_add_shard.ps1` builds BYOND runtime containers),
+but it uses the same central login/registration path:
+
+1. Local schema: `scripts\db_update.ps1 -Database aurora_persist_od -Create`
+   (same `aurora-db` container, separate schema; the live `aurora_persist` is
+   never touched). Point the OpenDream server's `config\dbconfig.txt` at it
+   (same ADDRESS/PORT as the live one -- on this machine the container is
+   published on 27015 -- different DATABASE).
+2. Central: give it its own central login with
+   `scripts\central\db_central_add_server.ps1` (DML-only grant, as every
+   server gets), set `CENTRAL_SQL_ENABLED`, a distinct `CENTRAL_SERVER_ID`, and
+   `central_dbconfig.txt` -- the steps in `docs/central for dummies.txt`.
+3. Run it on a different port than the BYOND server. Players pick an engine by
+   which server they join; their character follows them through the central
+   database and the presence lock stops the same character being on both.
+
+Testing (phase 3 of the test flow) uses step 1 alone, with central off, so a
+test server can never reach the live data.
+
+## One codebase, two engines
+
+Every OpenDream-specific line of DM is behind `#ifdef OPENDREAM` -- a macro only
+OpenDream's compiler defines -- so BYOND compiles the tree exactly as before,
+and `main` and `opendream` stay mergeable both ways. The rules:
+
+* Something OpenDream lacks (`shell()`, `world.Profile()`, `client.MeasureText()`,
+  `set instant`, byondapi): keep the BYOND code, add an `#ifdef OPENDREAM` branch
+  that degrades gracefully. Existing examples: `code/__HELPERS/shell.dm`,
+  `code/controllers/subsystems/profiler.dm`, `code/modules/balloon_alert/balloon_alert.dm`,
+  `code/modules/mapping/reader.dm`, `code/defines/procs/dbcore.dm`.
+* Something that only differs by name: a macro in `code/__DEFINES/byond_compat.dm`
+  (`Find_char` -> `Find`, `Replace_char` -> `Replace`).
+* Something the engine genuinely should do (`walk_away()`): fix it in the engine
+  fork, and send the same change upstream.
+* BYOND 515 pointers (`&var` / `*ptr`) do not exist in OpenDream. Signal
+  out-parameters use `OUT_PARAM` / `OUT_VAL` / `OUT_SET` (`code/__DEFINES/dcs/signals.dm`)
+  on both engines instead.
+* Modified types in code (`/obj/foo{bar = 1}`) are ignored by OpenDream. Use the
+  consumer's own mechanism instead: `component_types` takes `/obj/item/stack/x = amount`,
+  `spawn_cartridges` takes `type = temperature`, `/obj/random` subtypes set
+  values in `post_spawn()`.
+* The 64-bit runtime loads `rust_g64.dll` / `librust_g64.so` (`code/__DEFINES/rust_g.dm`);
+  rebuild them from the Aurora rust-g fork as described in `rust_g64.dll.patch`
+  whenever the 32-bit ones are updated.
+
+### The merge gate
+
+Before anything is merged into `opendream` (and before `opendream` is ever
+merged anywhere), `scripts\dual-compile.ps1` must report both `BYOND: CLEAN`
+and `OpenDream: CLEAN`. The BYOND half is the usual `debug-compile.ps1 -ReportOnly`;
+the OpenDream half is `build-opendream.ps1 -CompileOnly`, which runs without
+`--suppress-unimplemented` on purpose so every remaining engine gap stays
+visible in its warning summary. CI's `lint-opendream` job is the same compile
+plus `--define=CIBUILDING`: that define turns on the extra code-coverage
+defines in `code/__linters.dm` (unit tests, debug paths) and the strict
+`EmptyBlock` pragma in `code/___linters/odlint.dm`, which only make sense for
+linting. A plain OpenDream compile is a real, runnable build and must never
+have them, or the server boots into the unit-test harness and deletes the world.
+
+### Accepted warnings
+
+These remain in the OpenDream compile and are expected:
+
+* `set src in view()` falls back to `range()` (121 verbs): no line of sight
+  requirement for those verbs' targets on OpenDream.
+* `set src = usr.loc` / `set src = world.contents` (5 verbs): same class.
+* `/world.OpenPort()` (TGS DMAPI, 6 sites): the DMAPI is vendored and updated by
+  `update_tgs_dmapi.yml`; it already carries OpenDream support of its own.
+* `/icon.Crop()` (2 sites: flat-icon generation, spell HUD charge overlay): the
+  engine has the proc as a stub; the result is an un-cropped icon until it is
+  implemented in the fork.
+
+## Test flow
+
+Phase gates, in order. Each one is a hard stop until it passes.
+
+1. **Compile.** `scripts\build-opendream.ps1` for the OpenDream build on its own
+   (`-BuildEngine` the first time), then `scripts\dual-compile.ps1` as the gate:
+   `BYOND: CLEAN`, `OpenDream: CLEAN`, and the OpenDream warning summary contains
+   only the accepted categories above.
+2. **Headless boot.** Start the server as above with SQL disabled in a local
+   copy of `config/config.txt` (comment out `SQL_ENABLED`; never point a test
+   server at the live database). It must reach "round started"/lobby with no
+   runtime errors in the console that BYOND does not also produce.
+3. **Database.** Create a separate test database (`scripts\db_update.ps1`
+   against a new schema), enable SQL in the local config, boot again:
+   persistence must load and save a full round trip (characters, inventory,
+   factions, drydock ships) and `SSdbcore`/`SScentraldb` must report connected.
+4. **Client.** From the SS14 launcher (direct connect to the server's address)
+   or `OpenDreamClient`: log in, character creation, cryopod choice, spawn,
+   open a tgui console, chat (tgui-panel / goonchat pane), hear lobby music,
+   open and leave Sector View, drydock retrieve and stash a ship. Compare each
+   against BYOND for visual/behavioural parity.
+5. **Unit and map tests.** The former DreamDaemon CI jobs run headless on the
+   OpenDream server with the same defines; all green.
+6. **Closed playtest.** Regular players on an OpenDream server alongside the
+   live BYOND one, sharing the central database. Record `world.cpu` /
+   `world.map_cpu` on both for the same map and player count.
+7. **Cutover.** `opendream` becomes `main`; BYOND download/compile leave CI,
+   `BUILD.bat` and the scripts; bapi/auxtools/tracy and the `#ifndef OPENDREAM`
+   branches are removed; README/CONTRIBUTING describe the launcher.

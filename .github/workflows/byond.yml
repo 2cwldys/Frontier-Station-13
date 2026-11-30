@@ -246,7 +246,7 @@ jobs:
       - name: Setup DotNet Dependency
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.100
+          dotnet-version: 10.0.x
 
       #Prepare the precompiled OpenDream compiler
       - name: Prepare OpenDream Compiler
@@ -255,10 +255,12 @@ jobs:
           wget -v https://github.com/OpenDreamProject/OpenDream/releases/download/latest/DMCompiler_linux-x64.tar.gz
           tar -xf DMCompiler_linux-x64.tar.gz
 
-      #Run OpenDream on the DME
+      #Run OpenDream on the DME. CIBUILDING turns on the extra code-coverage
+      #defines in code/__linters.dm (unit tests etc.) for this lint compile only;
+      #a plain OpenDream compile is a runnable build and must not have them.
       - name: Run OpenDream
         run: |
-          dotnet $HOME/DMCompiler_linux-x64/DMCompiler.dll --suppress-unimplemented aurorastation.dme
+          dotnet $HOME/DMCompiler_linux-x64/DMCompiler.dll --suppress-unimplemented --define=CIBUILDING aurorastation.dme
 
   ###########################################
   ############### TGUI LINTING ##############

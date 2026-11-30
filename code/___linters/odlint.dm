@@ -30,7 +30,13 @@
 #pragma AmbiguousResourcePath error
 
 //3000-3999
+// An error for the CI lint compile only: a runtime build has TESTING off, so
+// a lone testing() call leaves its block empty, which BYOND accepts.
+#if defined(CIBUILDING)
 #pragma EmptyBlock error
+#else
+#pragma EmptyBlock warning
+#endif
 #pragma SuspiciousSwitchCase error
 #pragma AssignmentInConditional error
 #pragma AmbiguousInOrder error
