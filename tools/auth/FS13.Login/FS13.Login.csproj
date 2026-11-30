@@ -20,6 +20,8 @@
     <OutputPath>..\bin\FS13.Login\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The executable's icon: generated from tools/branding/logo.png by tools/branding/make_icons.py. -->
+    <ApplicationIcon>..\..\branding\fs13.ico</ApplicationIcon>
   </PropertyGroup>
 
 </Project>

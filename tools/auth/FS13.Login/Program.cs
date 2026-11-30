@@ -36,17 +36,34 @@ if (options.Forget) {
         return 0;
 }
 
-// ---- 0. which account server ----
+// ---- 0. which account, which account server ----
+// A saved login decides by itself; otherwise the player picks once: FS13 account, SS14 account,
+// or a new FS13 account. --ss14 / --register answer the question from the command line.
 var cached = TokenCache.Load();
-var authUrl = options.Ss14 ? options.Ss14Auth : options.Auth;
-if (authUrl is null && cached is not null && !options.Ss14)
+var register = options.Register;
+string? authUrl = null;
+if (options.Ss14)
+    authUrl = options.Ss14Auth;
+else if (register)
+    authUrl = options.Auth ?? Ask("FS13 account server (e.g. https://auth.example.org/)");
+else if (cached is not null && (options.Auth is null || cached.Auth.Equals(WithSlash(options.Auth), StringComparison.OrdinalIgnoreCase) || cached.Auth.Equals(options.Ss14Auth, StringComparison.OrdinalIgnoreCase)))
     authUrl = cached.Auth;
-if (authUrl is null) {
-    Console.WriteLine("Sign in with:  1) a Frontier Station 13 account   2) a Space Station 14 account");
-    authUrl = Ask("Choice (1/2)") == "2" ? options.Ss14Auth : Ask("FS13 account server (e.g. https://auth.example.org/)");
+else if (options.Auth is not null && (options.AuthFromCommandLine || options.Username is not null))
+    authUrl = options.Auth;   // --auth or --username on the command line: no questions
+else {
+    Console.WriteLine("Sign in with:");
+    Console.WriteLine("  1) a Frontier Station 13 account");
+    Console.WriteLine("  2) a Space Station 14 account");
+    Console.WriteLine("  3) a new Frontier Station 13 account (create one now)");
+    var choice = Ask("Choice (1/2/3)");
+    if (choice == "2") {
+        authUrl = options.Ss14Auth;
+    } else {
+        authUrl = options.Auth ?? Ask("FS13 account server (e.g. https://auth.example.org/)");
+        register = choice == "3";
+    }
 }
-if (!authUrl.EndsWith('/'))
-    authUrl += "/";
+authUrl = WithSlash(authUrl);
 var isSs14 = authUrl.Equals(options.Ss14Auth, StringComparison.OrdinalIgnoreCase);
 
 var server = options.Server ?? Ask("Game server (host:port, e.g. play.example.org:1212)");
@@ -67,20 +84,20 @@ if (cached is not null && cached.Auth == authUrl && (options.Username is null ||
 }
 
 if (login is null) {
-    var username = options.Username ?? Ask("Username");
-    var password = options.Password ?? AskHidden("Password");
-    if (options.Register) {
+    var username = options.Username ?? Ask(register ? "Choose a username (letters, digits, underscore; it is your in-game name)" : "Username");
+    var password = options.Password ?? AskHidden(register ? "Choose a password (8 characters or more)" : "Password");
+    if (register) {
         if (isSs14) {
             Console.Error.WriteLine("Space Station 14 accounts are created at spacestation14.com, not here.");
-            return 1;
+            return Fail(1);
         }
         if (!await Register(http, authUrl, username, password))
-            return 1;
+            return Fail(1);
         Console.WriteLine($"Account {username} created.");
     }
     login = await Authenticate(http, authUrl, username, password, options.Tfa);
     if (login is null)
-        return 1;
+        return Fail(1);
     TokenCache.Save(login);
     Console.WriteLine($"Signed in as {login.Username}{(isSs14 ? " (Space Station 14 account)" : "")}.");
 }
@@ -137,7 +154,7 @@ if (options.PrintEnv || client is null) {
     foreach (var (key, value) in env)
         Console.WriteLine($"set {key}={value}");
     Console.WriteLine($"OpenDreamClient {string.Join(' ', clientArgs)}");
-    return client is null ? 2 : 0;
+    return client is null ? Fail(2) : 0;
 }
 
 var start = ClientLocator.StartInfo(client, clientArgs);
@@ -147,7 +164,7 @@ Console.WriteLine($"Starting {start.FileName} {string.Join(' ', start.ArgumentLi
 using var process = Process.Start(start);
 if (process is null) {
     Console.Error.WriteLine("The client did not start.");
-    return 3;
+    return Fail(3);
 }
 if (options.Headless) {
     process.WaitForExit();
@@ -160,6 +177,17 @@ return 0;
 static string Ask(string prompt) {
     Console.Write($"{prompt}: ");
     return Console.ReadLine()?.Trim() ?? "";
+}
+
+static string WithSlash(string url) => url.EndsWith('/') ? url : url + "/";
+
+/// <summary>Started by double-click, the console closes with the program: keep an error readable.</summary>
+static int Fail(int code) {
+    if (!Console.IsInputRedirected && !Console.IsOutputRedirected) {
+        Console.WriteLine("Press Enter to close.");
+        Console.ReadLine();
+    }
+    return code;
 }
 
 static string AskHidden(string prompt) {
@@ -246,7 +274,7 @@ static async Task<bool> Register(HttpClient http, string authUrl, string usernam
 
 sealed record Login(string Auth, string Username, Guid UserId, string Token, DateTimeOffset ExpireTime);
 
-sealed record Options(string? Auth, string Ss14Auth, bool Ss14, string? Server, string? Username, string? Password, string? Tfa, string? Client,
+sealed record Options(string? Auth, bool AuthFromCommandLine, string Ss14Auth, bool Ss14, string? Server, string? Username, string? Password, string? Tfa, string? Client,
     string? ClientUrl, bool Register, bool Headless, bool PrintEnv, bool Forget, bool NoUpdate, bool ForceUpdate) {
     private const string DefaultSs14Auth = "https://auth.spacestation14.com/";
 
@@ -255,6 +283,7 @@ sealed record Options(string? Auth, string Ss14Auth, bool Ss14, string? Server, 
         var file = Defaults();
         return new Options(
             Value("--auth") ?? Environment.GetEnvironmentVariable("FS13_AUTH_URL") ?? file.GetValueOrDefault("AUTH"),
+            Value("--auth") is not null,
             file.GetValueOrDefault("SS14_AUTH") ?? DefaultSs14Auth,
             args.Contains("--ss14"),
             Value("--server") ?? Environment.GetEnvironmentVariable("FS13_SERVER") ?? file.GetValueOrDefault("SERVER"),

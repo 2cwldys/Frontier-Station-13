@@ -20,15 +20,14 @@ PUBLIC_URL http://127.0.0.1:5580/
 #                   DATABASE, LOGIN, PASSWORD the server uses) and keeps its two
 #                   tables, auth_accounts and auth_sessions, beside the game's,
 #                   so one database holds players and their accounts and one
-#                   backup covers both. DB_* lines point it elsewhere instead
-#                   (scripts/auth-db-setup.ps1 can create a separate schema).
+#                   backup covers both. For a schema of its own, point DB_CONFIG
+#                   at a dbconfig.txt-style file that git ignores
+#                   (scripts/auth-db-setup.ps1 creates both the schema and
+#                   config/auth_dbconfig.txt). Never put a password in this file:
+#                   it is tracked by git.
 STORE sqlite data/auth/accounts.db
 #STORE mariadb
-#DB_ADDRESS 127.0.0.1
-#DB_PORT 3306
-#DB_DATABASE fs13_auth
-#DB_LOGIN fs13_auth
-#DB_PASSWORD change_me
+#DB_CONFIG config/auth_dbconfig.txt
 
 # Who may create FS13 accounts.
 #   open    anyone, from FS13.Login --register or the SS14 launcher's Register

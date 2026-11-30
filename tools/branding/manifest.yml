@@ -1,0 +1,12 @@
+# Client resource manifest for the Frontier Station 13 packages. It replaces the
+# engine's Resources/manifest.yml in the client packages export-opendream builds
+# (standalone client and the launcher's Content.Client.zip): same modules and
+# assembly prefix as OpenDream's own, FS13's title, window icon and loading logo.
+# tools/branding/make_icons.py puts it in place together with the images it names.
+modules:
+- Robust.Client.WebView
+assemblyPrefix: OpenDream
+windowIconSet: /FS13/icon
+splashLogo: /FS13/logo.png
+defaultWindowTitle: Frontier Station 13
+multiWindow: true

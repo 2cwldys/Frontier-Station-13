@@ -54,6 +54,15 @@ starting. `--no-update` skips the check, `--update` forces it. Players need the
 
 ## How a player gets in
 
+The login prompt is `FS13.Login`'s own console window, shown before the game
+window opens. The first run asks one question, "sign in with 1) a Frontier
+Station 13 account, 2) a Space Station 14 account, 3) a new Frontier Station 13
+account", then username and password (typed hidden). The answer and the login
+token are saved in the player's profile, so later runs go straight to the game
+until the token expires (about a month, refreshed while it is used), the
+password changes, or the player runs `FS13.Login --forget`. SS14-launcher
+players never see it: the launcher has its own sign-in.
+
 1. `FS13.Login` posts the username and password to `api/auth/authenticate` on
    the chosen account server (ours, or SS14's with `--ss14`, two-factor code
    included) and receives a token, kept in the player's profile and refreshed
@@ -76,9 +85,17 @@ Usernames follow the engine's rule (A-Z, 0-9, underscore; 3 to 32 characters)
 and are the player's ckey, so a name must belong to exactly one person:
 
 * `auth-admin import-players` creates an account for every ckey in the game's
-  `ss13_player` table (generated passwords, printed once, hand them out), so
-  existing BYOND players keep their characters, money and ships. Run it with
+  `ss13_player` table, so existing BYOND players keep their characters, money
+  and ships. The generated passwords are written to
+  `data\auth\import-players-<timestamp>.txt` (a folder git ignores), one line
+  per player: hand them out, then delete the file. Run it with
   `REGISTRATION closed`, then open.
+
+Nothing secret is ever in a tracked file: `config\authconfig.txt` holds no
+password (a separate MariaDB schema gets its credentials through `DB_CONFIG`,
+pointing at the gitignored `config\auth_dbconfig.txt` that `auth-db-setup`
+writes), the SQLite store lives under the gitignored `data\auth\`, and
+`export-opendream` replaces or drops every one of those files in packages.
 * With `UPSTREAM_SS14 on`, registering a name that already exists on Space
   Station 14 is refused, and an SS14 player whose name is an FS13 account is
   refused at the door; `auth-admin add` is the one way around it, on purpose.

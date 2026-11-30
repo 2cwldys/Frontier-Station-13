@@ -135,6 +135,17 @@ function Find-EngineSource {
     return $null
 }
 
+function Add-ClientBranding {
+    # Frontier Station 13's window title, taskbar icon set and loading logo, from tools\branding
+    # (replace tools\branding\logo.png with the real logo; make_icons.py derives everything else).
+    param([string]$ResourcesDir)
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
+    if (-not $python) { throw 'python (with Pillow) is needed for the client branding: pip install pillow' }
+    & $python.Source -I (Join-Path $RepoRoot 'tools\branding\make_icons.py') (Join-Path $RepoRoot 'tools\branding\logo.png') $ResourcesDir
+    if ($LASTEXITCODE -ne 0) { throw 'tools\branding\make_icons.py failed' }
+}
+
 $dotnet = Find-Dotnet
 if (-not $dotnet) { throw 'dotnet not found. Install the .NET SDK pinned in dependencies.sh (DOTNET_SDK_VERSION), or set DOTNET_ROOT / DOTNET_EXE.' }
 
@@ -162,6 +173,18 @@ if (-not $SkipEngine) {
 }
 $serverDir = Join-Path $engineOut "OpenDreamServer_$Platform"
 if (-not (Test-Path $serverDir)) { throw "Engine package not found at $serverDir" }
+# Launcher players get the client from this zip, so it carries the branding too.
+$aczZip = Join-Path $serverDir 'Content.Client.zip'
+if (Test-Path $aczZip) {
+    Write-Host '>>> Branding Content.Client.zip (what the SS14 launcher downloads from this server)'
+    $aczWork = Join-Path $Output 'acz-branding'
+    if (Test-Path $aczWork) { Remove-Item -Recurse -Force $aczWork }
+    Expand-Archive -Path $aczZip -DestinationPath $aczWork -Force
+    Add-ClientBranding -ResourcesDir $aczWork
+    Remove-Item $aczZip -Force
+    Compress-Archive -Path (Join-Path $aczWork '*') -DestinationPath $aczZip -Force
+    Remove-Item -Recurse -Force $aczWork
+}
 # The engine commit this package was built from: the server advertises it (build.fork_id) and
 # the client package carries it (client-version.txt), so FS13.Login can tell when they differ.
 $engineStamp = 'unknown'
@@ -194,7 +217,7 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 
 # Credentials never leave this machine: replace the per-host secret files with
 # their examples (or drop them) so the host fills in its own.
-foreach ($secret in @('dbconfig.txt', 'central_dbconfig.txt', 'central_dbconfig_admin.txt', 'api_token.txt', 'authconfig.txt')) {
+foreach ($secret in @('dbconfig.txt', 'central_dbconfig.txt', 'central_dbconfig_admin.txt', 'api_token.txt', 'authconfig.txt', 'auth_dbconfig.txt')) {
     $target  = Join-Path $gameOut "config\$secret"
     $example = Join-Path $RepoRoot "config\example\$secret"
     if (Test-Path $example) {
@@ -258,6 +281,7 @@ if ($Client) {
         $engineSha = (git rev-parse --short HEAD).Trim()
     }
     finally { Pop-Location }
+    Add-ClientBranding -ResourcesDir (Join-Path $clientTree 'Resources')
     "fs13-$engineSha" | Set-Content -Path (Join-Path $clientTree 'client-version.txt') -Encoding ASCII
 
     Write-Host '>>> Adding FS13.Login (tools\auth) beside the client folder'
@@ -283,10 +307,10 @@ Frontier Station 13 -- player download (no launcher needed), built $(Get-Date -F
 
   1. Install the .NET $((Get-Content (Join-Path $RepoRoot 'dependencies.sh') | Where-Object { $_ -match 'DOTNET_SDK_VERSION=(\d+)' } | ForEach-Object { $Matches[1] } | Select-Object -First 1)) runtime (free, from Microsoft) if you do not have it.
   2. Run FS13.Login (FS13.Login.exe on Windows, "dotnet FS13.Login.dll" elsewhere).
-     First time: FS13.Login --register   to create your account (or sign in with a
-     Space Station 14 account: FS13.Login --ss14).
-     It asks for the account server and game server unless fs13-login.txt
-     already names them, signs you in, and starts the game client on the server.
+     The first run asks whether you have a Frontier Station 13 account, a Space
+     Station 14 account, or want to create a Frontier Station 13 account, then
+     your username and password. It signs you in, remembers that for about a
+     month, and starts the game client on the server named in fs13-login.txt.
   3. Your username is your in-game ckey. Keep your password to yourself; the
      game server never sees it, only the account service does.
 

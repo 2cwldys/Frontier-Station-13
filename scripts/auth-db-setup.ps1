@@ -74,14 +74,23 @@ Write-Host ">>> creating schema $Database and user $User in container $Container
 $sql | docker exec -i $Container mariadb -uroot "-p$rootPassword"
 if ($LASTEXITCODE -ne 0) { throw "mariadb in container $Container failed ($LASTEXITCODE). Is the database running (scripts\db_start.ps1)?" }
 
+# The credentials go into a dbconfig.txt-style file that .gitignore keeps out of git,
+# never into config\authconfig.txt (which is tracked).
+$credentials = Join-Path $RepoRoot 'config\auth_dbconfig.txt'
+@(
+    '# FS13 account service: its own MariaDB schema (written by scripts\auth-db-setup.ps1). Not tracked by git.',
+    'ADDRESS 127.0.0.1',
+    "PORT $dbPort",
+    "DATABASE $Database",
+    "LOGIN $User",
+    "PASSWORD $Password"
+) | Set-Content -Path $credentials -Encoding ASCII
+
 Write-Host ''
-Write-Host 'Done. Put these lines in config\authconfig.txt (replacing the STORE sqlite line) and restart auth-server.ps1:'
+Write-Host "Done. Credentials written to $credentials (gitignored)."
+Write-Host 'Put these two lines in config\authconfig.txt (replacing the STORE sqlite line) and restart auth-server.ps1:'
 Write-Host ''
 Write-Host 'STORE mariadb'
-Write-Host 'DB_ADDRESS 127.0.0.1'
-Write-Host "DB_PORT $dbPort"
-Write-Host "DB_DATABASE $Database"
-Write-Host "DB_LOGIN $User"
-Write-Host "DB_PASSWORD $Password"
+Write-Host 'DB_CONFIG config/auth_dbconfig.txt'
 Write-Host ''
 Write-Host 'The service creates its tables on first start. Accounts already in the SQLite store are not moved.'

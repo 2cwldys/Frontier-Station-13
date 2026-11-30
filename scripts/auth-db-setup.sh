@@ -63,16 +63,25 @@ if ! printf '%s\n' "$SQL" | docker exec -i "$CONTAINER" mariadb -uroot "-p$ROOT_
     exit 1
 fi
 
+# The credentials go into a dbconfig.txt-style file that .gitignore keeps out of git,
+# never into config/authconfig.txt (which is tracked).
+CREDENTIALS="$REPO_ROOT/config/auth_dbconfig.txt"
+cat > "$CREDENTIALS" <<EOF
+# FS13 account service: its own MariaDB schema (written by scripts/auth-db-setup.sh). Not tracked by git.
+ADDRESS 127.0.0.1
+PORT $DB_PORT
+DATABASE $DATABASE
+LOGIN $USER_NAME
+PASSWORD $PASSWORD
+EOF
+
 cat <<EOF
 
-Done. Put these lines in config/authconfig.txt (replacing the STORE sqlite line) and restart auth-server.sh:
+Done. Credentials written to $CREDENTIALS (gitignored).
+Put these two lines in config/authconfig.txt (replacing the STORE sqlite line) and restart auth-server.sh:
 
 STORE mariadb
-DB_ADDRESS 127.0.0.1
-DB_PORT $DB_PORT
-DB_DATABASE $DATABASE
-DB_LOGIN $USER_NAME
-DB_PASSWORD $PASSWORD
+DB_CONFIG config/auth_dbconfig.txt
 
 The service creates its tables on first start. Accounts already in the SQLite store are not moved.
 EOF

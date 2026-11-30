@@ -468,6 +468,14 @@ sealed class AuthConfig {
                 case "DB_DATABASE": cfg.DbDatabase = value; dbGiven = true; break;
                 case "DB_LOGIN": cfg.DbLogin = value; dbGiven = true; break;
                 case "DB_PASSWORD": cfg.DbPassword = value; dbGiven = true; break;
+                case "DB_CONFIG": {
+                    // A dbconfig.txt-style file (ADDRESS, PORT, DATABASE, LOGIN, PASSWORD) that git never
+                    // tracks, so this file can stay in the repository without a password in it.
+                    var file = Path.IsPathRooted(value) ? value : Path.Combine(cfg.RootDir, value);
+                    (cfg.DbAddress, cfg.DbPort, cfg.DbDatabase, cfg.DbLogin, cfg.DbPassword) = ReadDbConfig(file);
+                    dbGiven = true;
+                    break;
+                }
                 case "REGISTRATION": cfg.RegistrationOpen = value.Equals("open", StringComparison.OrdinalIgnoreCase); break;
                 case "UPSTREAM_SS14": cfg.UpstreamSs14 = IsOn(value); break;
                 case "UPSTREAM_SS14_URL": cfg.UpstreamSs14Url = WithSlash(value); break;
@@ -492,6 +500,13 @@ sealed class AuthConfig {
         var path = Path.Combine(RootDir, "config", "dbconfig.txt");
         if (!File.Exists(path))
             throw new InvalidOperationException($"{path} not found: STORE mariadb without DB_* lines uses the game's database, so config/dbconfig.txt must exist.");
+        return ReadDbConfig(path);
+    }
+
+    /// <summary>Any file in dbconfig.txt's format.</summary>
+    private static (string Address, int Port, string Database, string Login, string Password) ReadDbConfig(string path) {
+        if (!File.Exists(path))
+            throw new InvalidOperationException($"{path} not found.");
         string address = "127.0.0.1", database = "", login = "", password = "";
         var port = 3306;
         foreach (var (key, value) in KeyValueLines(path)) {
@@ -727,6 +742,12 @@ static class Admin {
                 ckeys.Add(reader.GetString(0));
         }
 
+        // The one-time passwords go to a file under data/auth (never tracked by git), not to the
+        // console, so a redirect into the repository cannot happen by accident.
+        var sheet = dryRun ? null : Path.Combine(cfg.RootDir, "data", "auth", $"import-players-{DateTime.UtcNow:yyyyMMdd-HHmmss}.txt");
+        using var passwords = sheet is null ? null : new StreamWriter(File.Open(sheet, FileMode.CreateNew), Encoding.ASCII);
+        passwords?.WriteLine("# username password   -- hand each line to its player, then delete this file");
+
         int created = 0, existing = 0, invalid = 0;
         foreach (var ckey in ckeys) {
             if (!Accounts.ValidUsername(ckey, out _)) { invalid++; Console.Error.WriteLine($"skipped {ckey}: not a valid username"); continue; }
@@ -734,10 +755,12 @@ static class Admin {
             if (dryRun) { Console.WriteLine($"would create {ckey}"); created++; continue; }
             var generated = Passwords.Generate();
             store.Create(ckey, Passwords.Hash(generated), null);
-            Console.WriteLine($"{ckey} {generated}");
+            passwords!.WriteLine($"{ckey} {generated}");
             created++;
         }
         Console.Error.WriteLine($"{ckeys.Count} ckeys in {database}.ss13_player: {created} {(dryRun ? "to create" : "created")}, {existing} already had an account, {invalid} skipped");
+        if (sheet is not null)
+            Console.Error.WriteLine($"passwords written to {sheet} (gitignored); hand them out, then delete the file");
         return 0;
     }
 

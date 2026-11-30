@@ -224,6 +224,14 @@ Players get the new client on their next sign-in. A delta tool (DeltaPatcher)
 could shrink that download later; with engine updates this rare, a full zip is
 the simpler first version. The SS14-launcher route needs none of this.
 
+Both client routes carry Frontier Station 13's own window title, taskbar icon
+and loading logo: `tools\branding\make_icons.py` turns `tools\branding\logo.png`
+into the icon set and manifest the engine reads, and `export-opendream` applies
+it to the standalone client and to the `Content.Client.zip` the launcher
+downloads. `FS13.Login.exe` carries the same icon (`tools\branding\fs13.ico`).
+The shipped `logo.png` is the lobby title art; drop the real logo in its place
+(square, 256 px or more, transparent background) and re-export.
+
 ## Accounts, logins and ckeys
 
 A player's `ckey` on OpenDream is their Robust session username

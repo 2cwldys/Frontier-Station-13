@@ -100,3 +100,5 @@ define_sanity_output.txt
 /tools/auth/bin/
 /tools/auth/*/obj/
 /data/auth/
+/config/auth_dbconfig.txt
+/tools/branding/out/
