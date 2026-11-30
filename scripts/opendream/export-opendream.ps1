@@ -41,7 +41,7 @@
 
       <Output>\client\                      the folder a player unzips and keeps
         FS13.Login.exe (+ .dll, .json)      the sign-in tool (tools\auth\FS13.Login)
-        fs13-login.txt                      AUTH = your account service (PUBLIC_URL of
+        config.ini                          AUTH = your account service (PUBLIC_URL of
                                             config\authconfig.txt), SERVER = -GameServer,
                                             CLIENT_URL = -ClientUrl (where updates come from)
         README.txt                          what to do, in player words
@@ -77,12 +77,12 @@
     Runtime of the player download: win-x64 (default) or linux-x64.
 
 .PARAMETER GameServer
-    host:port written into the client package's fs13-login.txt as the default
+    host:port written into the client package's config.ini as the default
     server, so players only type their password. Optional.
 
 .PARAMETER ClientUrl
     Where you will host fs13-client-update-<rid>.zip (for example a GitHub
-    release asset URL). Written into fs13-login.txt as CLIENT_URL; without it
+    release asset URL). Written into config.ini as CLIENT_URL; without it
     FS13.Login never updates the client on its own. Optional.
 
 .EXAMPLE

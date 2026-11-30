@@ -30,7 +30,7 @@ reach it. Everything else reads it from there:
 | --- | --- | --- |
 | the service | `LISTEN` (where it listens) and `PUBLIC_URL` (where it is reached), `config\authconfig.txt` | set both once |
 | the game server | `scripts\opendream\run-opendream.bat -AuthServer own` reads `PUBLIC_URL`; an exported server reads the `AUTH_SERVER` line of its `start-server.bat` | add `-AuthServer own`, or fill in `AUTH_SERVER` |
-| players, through FS13.Login | `AUTH` in `fs13-login.txt` in their download, which `make-client-package` fills in from `PUBLIC_URL` | nothing; build a new package if the address changes |
+| players, through FS13.Login | `AUTH` in `config.ini` in their download, which `make-client-package` fills in from `PUBLIC_URL` | nothing; build a new package if the address changes |
 | players with the SS14 launcher | their Space Station 14 account, which the service checks with Space Station 14 | nothing |
 
 ```
@@ -81,6 +81,28 @@ Usernames are 3 to 32 characters of A-Z, 0-9 and underscore, and the username
 is the player's ckey in the game. Case and underscores do not count in a ckey,
 so `Bob_1` and `bob1` are one player: the second is refused as taken.
 Passwords need 8 characters or more.
+
+## Making someone an admin in the game
+
+An account is not an admin by itself. The game decides, the same way it did on
+BYOND: `config\admins.txt` (the server uses it while `ADMIN_LEGACY_SYSTEM` is on
+in `config\config.txt`), one line per admin:
+
+```
+somename - Head Admin/Dev
+```
+
+The name is the player's ckey, and on OpenDream the ckey is the account name,
+lowercase, underscores dropped. The rank names are in `config\admin_ranks.json`.
+Restart the game server after a change.
+
+Notes:
+
+* A Space Station 14 account and an FS13 account with the same name are one
+  ckey. Under `NAME_CLASH ss14` the SS14 one gets in and the FS13 one is
+  refused.
+* `Robust.Client` started on its own, without FS13.Login, joins as
+  `localhost@<name>`: another ckey, so no admin rights.
 
 ## Bringing your BYOND players over
 

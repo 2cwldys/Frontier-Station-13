@@ -12,7 +12,7 @@
           FS13.Login.exe  (Windows)           players start this
           FS13.Login      (Linux)
           install-dependencies.sh (Linux)     installs the system libraries the client needs
-          fs13-login.txt                      account server, game server, update address
+          config.ini                          game server, account server, update address (Notepad)
           README.txt                          instructions for players
           client\                             the game client: engine, resources, browser
               client-version.txt              fs13-<engine commit>
@@ -29,7 +29,7 @@
     maps, interface) is not in any package: the server sends it to every client
     when it connects, so game updates need no new package. Rebuild the packages
     when the engine fork changes (a new client-version) or when the addresses in
-    fs13-login.txt change.
+    config.ini change.
 
     What the client needs from the system, and how it gets there:
       Windows  Microsoft's Visual C++ runtime, which the engine's native libraries
@@ -54,7 +54,7 @@
     all (default: Windows and Linux), win-x64 or linux-x64.
 
 .PARAMETER GameServer
-    host:port players connect to, written to fs13-login.txt. Without it
+    host:port players connect to, written to config.ini. Without it
     players are asked once.
 
 .PARAMETER AuthUrl
@@ -427,11 +427,32 @@ function New-ClientPackage([string]$Platform, [string]$EngineSrc, [string]$Engin
     $packageName = if ($forWindows) { "$folderName.zip" } else { "$folderName.tar.gz" }
     $updateUrl = ''
     if ($ClientUrl) { $updateUrl = if ($clientUrlIsFolder) { "$ClientUrl$updateName" } else { $ClientUrl } }
-    $settings = @('# FS13.Login reads these. Players can change them; command-line options win.')
-    if ($AuthUrl)    { $settings += "AUTH $AuthUrl" }          else { $settings += '#AUTH https://auth.example.org/' }
-    if ($GameServer) { $settings += "SERVER $GameServer" }     else { $settings += '#SERVER play.example.org:1212' }
-    if ($updateUrl)  { $settings += "CLIENT_URL $updateUrl" }  else { $settings += "#CLIENT_URL https://example.org/$updateName" }
-    $settings | Set-Content -Path (Join-Path $pkg 'fs13-login.txt') -Encoding ASCII
+    $settings = @(
+        '; FS13.Login settings. Edit with Notepad and save; FS13.Login reads them at every start.',
+        '; A line starting with ; is switched off. Command-line options (--server, --auth) win over these.',
+        '',
+        '; The game server to join, address:port. OpenDream servers use port 1212.',
+        '; Switched off, FS13.Login asks for it.',
+        $(if ($GameServer) { "SERVER = $GameServer" } else { ';SERVER = play.example.org:1212' }),
+        '',
+        '; The account service to sign in with (the server owner''s PUBLIC_URL).',
+        $(if ($AuthUrl) { "AUTH = $AuthUrl" } else { ';AUTH = https://auth.example.org/' }),
+        '',
+        '; Where FS13.Login downloads a new client when the server moves to one. Switched off: no automatic updates.',
+        $(if ($updateUrl) { "CLIENT_URL = $updateUrl" } else { ";CLIENT_URL = https://example.org/$updateName" }),
+        '',
+        '; Keep the sign-in on this computer: yes (the default) or no. With no, nothing is saved and every',
+        '; start asks for the password (for a shared computer). With yes, FS13.Login still shows the saved',
+        '; login at every start: Enter keeps it, F forgets it.',
+        ';REMEMBER = no',
+        '',
+        '; The Space Station 14 account server, for players who sign in with a Space Station 14 account.',
+        ';SS14_AUTH = https://auth.spacestation14.com/',
+        '',
+        '; Another game client to start instead of client\Robust.Client (developers only).',
+        ';CLIENT = C:\path\to\Robust.Client.exe'
+    )
+    $settings | Set-Content -Path (Join-Path $pkg 'config.ini') -Encoding ASCII
 
     if ($forWindows) {
         $howTo = @"
@@ -471,6 +492,10 @@ SIGNING IN
   FS13.Login keeps you signed in on this computer (never your password) and
   renews the sign-in by itself each time you play, so it only asks again after
   a few weeks away. To sign out: $forget
+
+SETTINGS
+  config.ini beside FS13.Login holds the game server and account server
+  addresses. Open it with Notepad (or any text editor) to change them.
 
 Your username is your in-game name. Keep your password to yourself: only the
 account server sees it, never the game server.
@@ -536,6 +561,7 @@ try {
         }
     }
     $localOnly = $AuthUrl -match '://(127\.0\.0\.1|localhost)[:/]'
+    $serverLocal = $GameServer -match '^(127\.0\.0\.1|localhost)(:|$)'
 
     Assert-ArchivesWritable $platforms
     $built = @()
@@ -571,6 +597,15 @@ try {
     Write-Host "Client build:     fs13-$engineSha"
     Write-Host "Account server:   $(if ($AuthUrl) { $AuthUrl } else { '(players type it in)' })"
     Write-Host "Game server:      $(if ($GameServer) { $GameServer } else { '(players type it in)' })"
+    if (-not $GameServer) {
+        Write-Host ''
+        Write-Host 'NOTE: no game server given (-GameServer): players are asked for it, or set SERVER in config.ini.' -ForegroundColor Yellow
+    }
+    elseif ($serverLocal) {
+        Write-Host ''
+        Write-Host "NOTE: the game server address is $GameServer, which only works on this PC." -ForegroundColor Yellow
+        Write-Host '      For other players, rebuild with -GameServer <your public address>:1212.' -ForegroundColor Yellow
+    }
     if ($localOnly) {
         Write-Host ''
         Write-Host "NOTE: the account server address is $AuthUrl, which only works on this PC." -ForegroundColor Yellow

@@ -49,12 +49,31 @@ default, ACCOUNTS.md) is asked once more.
 
 | To | Do |
 | --- | --- |
-| connect to another server | `FS13.Login --server host:port`, or edit `SERVER` in `fs13-login.txt` |
+| connect to another server | `FS13.Login --server host:port`, or edit `SERVER` in `config.ini` |
 | sign out, or sign in as someone else | answer F when FS13.Login shows the saved login (it asks at every start; Enter keeps it), or `FS13.Login --forget` |
 | read a message after the window closed | `fs13-login.log` beside FS13.Login holds everything it printed (never a password) |
 | use a Space Station 14 account | `FS13.Login --ss14`, or choose 2 at the first question |
 
 (`FS13.Login.exe` on Windows, `./FS13.Login` on Linux.)
+
+### `config.ini`
+
+`config.ini` beside FS13.Login holds its settings, one `KEY = value` per line.
+Open it with Notepad, change it, save; FS13.Login reads it at every start. A
+line starting with `;` is switched off. `make-client-package` writes it, with
+every line explained; players can change it too.
+
+| Line | Does | Switched off |
+| --- | --- | --- |
+| `SERVER = play.example.org:1212` | the game server to join. OpenDream uses port 1212; BYOND ports such as 27016 do not work | FS13.Login asks |
+| `AUTH = https://auth.example.org/` | the account service (the server owner's `PUBLIC_URL`) | FS13.Login asks |
+| `CLIENT_URL = ...` | where client updates come from (below) | no automatic updates |
+| `REMEMBER = no` | keep no sign-in on this computer: every start asks for the password (a shared PC) | the sign-in is kept; every start shows it, Enter keeps it, F forgets it |
+| `SS14_AUTH = ...` | the Space Station 14 account server | `https://auth.spacestation14.com/` |
+| `CLIENT = ...` | another client program to start (developers) | `client\Robust.Client` |
+
+Command-line options win over the file: `--server`, `--auth`, `--username`,
+`--ss14`, `--register`, `--forget`, `--no-update`, `--update`.
 
 Where things are kept: the sign-in token in `%LOCALAPPDATA%\FS13\login.json`
 on Windows and `~/.local/share/FS13/login.json` on Linux (readable by its owner
@@ -128,7 +147,7 @@ quicker.
    A GitHub release works: `https://github.com/<you>/<repo>/releases/latest/download/`
    always points at the newest release's files.
 2. Build the packages once with `-ClientUrl <that folder address>`; each
-   package's `fs13-login.txt` then names its own update file. Give players those
+   package's `config.ini` then names its own update file. Give players those
    packages. (Building one platform, `-ClientUrl` may also be the full address
    of its file.)
 3. Whenever FS13.Login starts, it compares the server's client build
@@ -158,7 +177,7 @@ client code sets that. Connected, the game sets its own title.
 fs13-client-win-x64\                fs13-client-linux-x64\
   FS13.Login.exe                      FS13.Login                sign-in, checks, update, starts the client
                                       install-dependencies.sh   installs the system libraries (Linux)
-  fs13-login.txt                      fs13-login.txt            AUTH (auth service), SERVER, CLIENT_URL
+  config.ini                          config.ini                the settings below (Notepad)
   README.txt                          README.txt                the player instructions above
   client\                             client/                   the engine's client, its resources, the built-in browser
     Robust.Client.exe                   Robust.Client           the client program; FS13.Login starts it
@@ -171,7 +190,7 @@ fs13-client-win-x64\                fs13-client-linux-x64\
 
 | The player sees | Cause and fix |
 | --- | --- |
-| `Cannot reach the account server at ...` | the auth service is not running, or the address in `fs13-login.txt` is not reachable from their PC (`127.0.0.1` only works on your own PC) |
+| `Cannot reach the account server at ...` | the auth service is not running, or the address in `config.ini` is not reachable from their PC (`127.0.0.1` only works on your own PC) |
 | `Sign-in refused (InvalidCredentials)` | wrong username or password; you can set a new password (ACCOUNTS.md) |
 | `Sign-in refused (AccountLocked)` | the account is locked by an admin, or, when the message says a Space Station 14 account has the name, `NAME_CLASH ss14` gives that name to the SS14 player (ACCOUNTS.md) |
 | `Registration refused: ...` | the reason is in the message: the name is taken, belongs to a Space Station 14 account, or registration is closed |

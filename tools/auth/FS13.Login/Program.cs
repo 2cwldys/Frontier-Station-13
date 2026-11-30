@@ -8,7 +8,7 @@
 //              [--tfa <code>] [--register] [--client <OpenDreamClient.exe or .dll>] [--headless]
 //              [--print-env] [--forget] [--no-update] [--update]
 //
-// Anything not given is read from fs13-login.txt beside the program (AUTH, SS14_AUTH, SERVER,
+// Anything not given is read from config.ini beside the program (AUTH, SS14_AUTH, SERVER,
 // CLIENT, CLIENT_URL lines), then asked for. The login token is kept in the user's profile and
 // renewed whenever it has less than 15 days left, so a player who plays every couple of weeks is
 // not asked for the password again; --forget drops it.
@@ -17,7 +17,7 @@
 // so the folder a player keeps is only the engine client, which changes rarely. A server started
 // by the repository's scripts advertises the client build it belongs to as build.fork_id
 // ("fs13-<engine commit>") in /info; when that differs from client/client-version.txt and
-// fs13-login.txt names a CLIENT_URL, the new client archive (a zip for Windows, a tar.gz for
+// config.ini names a CLIENT_URL, the new client archive (a zip for Windows, a tar.gz for
 // Linux) is downloaded and swapped in before the client starts. No launcher, no patcher.
 //
 // Before starting the client it checks what the client needs from the system: on Windows,
@@ -49,7 +49,10 @@ if (options.Forget) {
 // ---- 0. which account, which account server ----
 // A saved login decides by itself; otherwise the player picks once: FS13 account, SS14 account,
 // or a new FS13 account. --ss14 / --register answer the question from the command line.
-var cached = TokenCache.Load();
+// REMEMBER = no in config.ini: nothing is kept on this computer; every start asks for the password.
+if (!options.Remember)
+    TokenCache.Delete();
+var cached = options.Remember ? TokenCache.Load() : null;
 if (cached is not null && interactive && options.Username is null && options.Password is null && !options.Register) {
     var kind = cached.Auth.Equals(options.Ss14Auth, StringComparison.OrdinalIgnoreCase) ? "Space Station 14 account" : $"account at {cached.Auth}";
     Console.Write($"Saved login: {cached.Username} ({kind}). Press Enter to use it, or type F to forget it and sign in with another account: ");
@@ -123,7 +126,8 @@ if (login is null) {
     login = await Authenticate(http, authUrl, username, password, options.Tfa);
     if (login is null)
         return Fail(1);
-    TokenCache.Save(login);
+    if (options.Remember)
+        TokenCache.Save(login);
     Console.WriteLine($"Signed in as {login.Username}{(isSs14 ? " (Space Station 14 account)" : "")}.");
 }
 
@@ -328,7 +332,7 @@ static async Task<bool> Register(HttpClient http, string authUrl, string usernam
 sealed record Login(string Auth, string Username, Guid UserId, string Token, DateTimeOffset ExpireTime);
 
 sealed record Options(string? Auth, bool AuthFromCommandLine, string Ss14Auth, bool Ss14, string? Server, string? Username, string? Password, string? Tfa, string? Client,
-    string? ClientUrl, bool Register, bool Headless, bool PrintEnv, bool Forget, bool NoUpdate, bool ForceUpdate) {
+    string? ClientUrl, bool Register, bool Headless, bool PrintEnv, bool Forget, bool NoUpdate, bool ForceUpdate, bool Remember) {
     private const string DefaultSs14Auth = "https://auth.spacestation14.com/";
 
     public static Options Parse(string[] args) {
@@ -344,21 +348,27 @@ sealed record Options(string? Auth, bool AuthFromCommandLine, string Ss14Auth, b
             Value("--client") ?? Environment.GetEnvironmentVariable("FS13_CLIENT") ?? file.GetValueOrDefault("CLIENT"),
             file.GetValueOrDefault("CLIENT_URL"),
             args.Contains("--register"), args.Contains("--headless"), args.Contains("--print-env"), args.Contains("--forget"),
-            args.Contains("--no-update"), args.Contains("--update"));
+            args.Contains("--no-update"), args.Contains("--update"),
+            !(file.GetValueOrDefault("REMEMBER") is { } remember && (remember.Equals("no", StringComparison.OrdinalIgnoreCase) || remember.Equals("off", StringComparison.OrdinalIgnoreCase) || remember.Equals("false", StringComparison.OrdinalIgnoreCase) || remember == "0")));
     }
 
-    /// <summary>KEY value lines from fs13-login.txt beside the program, so a packaged download needs no typing.</summary>
+    /// <summary>
+    /// The settings beside the program, so a packaged download needs no typing: config.ini ("KEY = value";
+    /// lines starting with ; or # are off), or fs13-login.txt ("KEY value") from packages made before it.
+    /// </summary>
     private static Dictionary<string, string> Defaults() {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var path = Path.Combine(AppContext.BaseDirectory, "fs13-login.txt");
-        if (!File.Exists(path))
+        var path = new[] { "config.ini", "fs13-login.txt" }.Select(n => Path.Combine(AppContext.BaseDirectory, n)).FirstOrDefault(File.Exists);
+        if (path is null)
             return result;
         foreach (var raw in File.ReadAllLines(path)) {
             var line = raw.Trim();
-            if (line.Length == 0 || line[0] == '#') continue;
-            var split = line.IndexOfAny([' ', '\t']);
-            if (split > 0)
-                result[line[..split]] = line[(split + 1)..].Trim();
+            if (line.Length == 0 || line[0] is '#' or ';' or '[') continue;
+            var split = line.IndexOfAny(['=', ' ', '\t']);
+            if (split <= 0) continue;
+            var value = line[(split + 1)..].Trim().TrimStart('=').Trim();
+            if (value.Length > 0)
+                result[line[..split].Trim()] = value;
         }
         return result;
     }

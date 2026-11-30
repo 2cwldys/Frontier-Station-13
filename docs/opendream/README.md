@@ -13,6 +13,7 @@ known gaps).
 
 | Guide | Read it to |
 | --- | --- |
+| [QUICKSTART.md](QUICKSTART.md) | **start here**: set up, test and hand out the game in seven steps |
 | [RUNNING-A-SERVER.md](RUNNING-A-SERVER.md) | start a server step by step: what replaces DreamDaemon, which folder, build, start, join, stop |
 | [CLIENT.md](CLIENT.md) | build the client package, give it to players, keep it updated |
 | [ACCOUNTS.md](ACCOUNTS.md) | run the auth service: accounts, sign-in, where its address goes |

@@ -46,14 +46,14 @@ console before running `tools\auth\bin\FS13.Login\FS13.Login.exe`.
 For a public server put the service behind HTTPS (Caddy, nginx, Cloudflare) and
 hand out that address: the game server gets it as `auth.server`
 (`-AuthServer own` reads `PUBLIC_URL`), players give it to `FS13.Login`, or it
-ships pre-filled in `fs13-login.txt` in the player download that
+ships pre-filled in `config.ini` in the player download that
 `scripts\opendream\make-client-package.bat` builds.
 
 ## The player download and its updates
 
 `scripts\opendream\make-client-package.bat [-GameServer host:1212] [-AuthUrl <url>] [-ClientUrl <url>]`
 builds `dist\fs13-client-win-x64.zip` (about 230 MB), the file you give players:
-`FS13.Login.exe`, `fs13-login.txt` (AUTH, SERVER, CLIENT_URL), a README, and
+`FS13.Login.exe`, `config.ini` (AUTH, SERVER, CLIENT_URL), a README, and
 `client\`, the game client with its own .NET runtime and the embedded Chromium
 that `browse()` and tgui need. The game content itself is streamed by the
 server at connect, so it is not in there. It also builds
@@ -68,7 +68,7 @@ forces it.
 
 `PUBLIC_URL` in `config\authconfig.txt` is the only place the service's address
 is set. `run-opendream -AuthServer own` hands it to the game server, and
-`make-client-package` writes it into the player download's `fs13-login.txt`, so
+`make-client-package` writes it into the player download's `config.ini`, so
 FS13.Login needs no configuration of its own. Change it once, then restart the
 game server and build a new client package. `docs\OPENDREAM.md`, section "The
 account service: starting it, and where its address goes", has the diagram and

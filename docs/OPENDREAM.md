@@ -164,7 +164,7 @@ reads it from there:
 | --- | --- | --- |
 | The account service | `LISTEN` (where it listens) and `PUBLIC_URL` (where it is reached), `config\authconfig.txt` | set both once |
 | The game server | `scripts\opendream\run-opendream.bat -AuthServer own` reads `PUBLIC_URL`; an exported server reads the `AUTH_SERVER` line of its `start-server.bat` | add `-AuthServer own`, or fill in `AUTH_SERVER` |
-| Players, through FS13.Login | `AUTH` in `fs13-login.txt` inside their download, which `make-client-package` fills in from `PUBLIC_URL` (or `-AuthUrl`) | nothing; build a new package if the address changes |
+| Players, through FS13.Login | `AUTH` in `config.ini` inside their download, which `make-client-package` fills in from `PUBLIC_URL` (or `-AuthUrl`) | nothing; build a new package if the address changes |
 | Players with the SS14 launcher | their Space Station 14 account, which the service checks with Space Station 14 when `UPSTREAM_SS14 on` | nothing |
 
 ```
@@ -176,7 +176,7 @@ reads it from there:
 
 So FS13.Login needs no configuration of its own: the package you build already
 names the service. A player can still point it elsewhere by editing
-`fs13-login.txt` or with `FS13.Login --auth <address>`, and `FS13.Login --forget`
+`config.ini` or with `FS13.Login --auth <address>`, and `FS13.Login --forget`
 drops the saved login.
 
 On one PC, for a test, the defaults work as they are: `PUBLIC_URL` is
@@ -338,7 +338,7 @@ engine fork changes. Two ways to get it:
 | Route | Player installs | Game updates | Client (engine) updates | Depends on |
 | --- | --- | --- | --- | --- |
 | **SS14 launcher** | the launcher, from spacestation14.com | automatic (streamed) | automatic: the launcher downloads the engine build the server names and our `Content.Client.zip` from the server itself (hybrid ACZ) | Space Wizards' launcher, auth and engine CDN |
-| **FS13.Login** (player download) | one zip from us; the .NET runtime is inside it | automatic (streamed) | `FS13.Login` compares the server's `build.fork_id` (`fs13-<engine commit>`) with `client\client-version.txt`; when they differ and `fs13-login.txt` names `CLIENT_URL`, it downloads the update zip and swaps `client\` before starting | nothing outside this repository and your host |
+| **FS13.Login** (player download) | one zip from us; the .NET runtime is inside it | automatic (streamed) | `FS13.Login` compares the server's `build.fork_id` (`fs13-<engine commit>`) with `client\client-version.txt`; when they differ and `config.ini` names `CLIENT_URL`, it downloads the update zip and swaps `client\` before starting | nothing outside this repository and your host |
 
 **Giving players the game:**
 
@@ -362,7 +362,7 @@ engine fork changes. Two ways to get it:
    game content at every connect.
 
 Inside a package: `FS13.Login.exe` (Linux: `FS13.Login` and
-`install-dependencies.sh`), `fs13-login.txt` (the addresses), `README.txt` for
+`install-dependencies.sh`), `config.ini` (the addresses), `README.txt` for
 players, and `client\`, the game client with the embedded Chromium that
 `browse()` and tgui windows need, and `client\requirements.txt`, what FS13.Login
 checks first. The Linux archives are tar.gz because a tar.gz keeps the programs'
