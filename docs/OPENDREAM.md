@@ -67,22 +67,32 @@ Every step is a script in this repository; nothing is typed into another tool.
 Windows paths are shown, every script has a `.sh` twin.
 
 1. **Publish the two repositories** (once). `D:\FS13\WHICH-REPO-IS-WHICH.txt` is the
-   legend. The game repository already exists; push the `opendream` branch. The
-   engine fork is new: create an empty GitHub repository named
+   legend. The engine fork goes first, because the game branch points at a
+   commit in it: create an empty GitHub repository named
    `Frontier-Station-13-OpenDream`, add `D:\FS13\Frontier-Station-13-OpenDream` to
-   GitHub Desktop and publish branches `fs13` and `master`. Then, in the game
-   clone, `git submodule sync` so `engine\` points at GitHub instead of the local
-   folder. A fresh machine gets everything with
-   `git clone --recurse-submodules -b opendream <game repo>`.
+   GitHub Desktop and publish branches `fs13` and `master`. Then push the game's
+   `opendream` branch from a checkout that already has it checked out (the
+   port's own clone, `D:\FS13\Frontier-Station-13`), never by switching the live
+   server's checkout to it: checking `opendream` out there swaps the files the
+   running BYOND server uses. Afterwards, in that clone, `git submodule sync` so
+   `engine\` points at GitHub instead of the local folder. A fresh machine gets
+   everything with `git clone --recurse-submodules -b opendream <game repo>`.
 2. **Toolchain**: the .NET SDK pinned in `dependencies.sh` (`DOTNET_SDK_VERSION`),
    Docker Desktop for the database (as today), BYOND only while the dual-compile
-   gate is kept.
+   gate is kept. The scripts find an SDK in a sibling `..\dotnet\` folder on their
+   own, but `FS13.Login.exe` and the client are .NET 10 programs that look for a
+   system-wide runtime: install the .NET 10 runtime, or set `DOTNET_ROOT` to the
+   SDK folder and `DOTNET_EXE` to its `dotnet.exe` in the console that runs them.
 3. **Build**: `scripts\build-opendream.ps1 -BuildEngine` (engine + game, first
    time), later `scripts\build-opendream.ps1`. Before merging anything:
    `scripts\dual-compile.ps1` must say `BYOND: CLEAN` and `OpenDream: CLEAN`.
 4. **Database**: `scripts\db_setup.ps1` as today for the game's MariaDB. For a test
-   server next to the live one, `scripts\db_update.ps1 -Database aurora_persist_od -Create`
-   and point `config\dbconfig.txt` at that schema; never at the live one.
+   server next to the live one, `scripts\db_update.ps1 -Database aurora_persist_od -Create`,
+   then in the test checkout's `config\dbconfig.txt` set `DATABASE aurora_persist_od`
+   and `PORT` to the port the `aurora-db` container publishes (`DB_PORT` in the
+   `.env` of the checkout that created it), and check that `SQL_ENABLED` is not
+   commented out in its `config\config.txt`. Never point a test server at the
+   live schema.
 5. **Accounts** (`tools\auth\README.md`): edit `config\authconfig.txt`:
    `STORE mariadb` to keep accounts in the game's database (it reads
    `config\dbconfig.txt`), `UPSTREAM_SS14 on` to also admit Space Station 14
@@ -98,7 +108,10 @@ Windows paths are shown, every script has a `.sh` twin.
    only, like a plain OpenDream server.
 7. **Join**: SS14 launcher players direct-connect to `host:1212`. Everyone else
    runs `FS13.Login` from the player download (next section), which signs in,
-   fetches the server key and starts the client. The server log line
+   fetches the server key and starts the client. On the host itself, for a
+   test: `tools\auth\bin\FS13.Login\FS13.Login.exe --auth http://127.0.0.1:5580/ --server 127.0.0.1:1212`
+   (built by `auth-server.ps1`; needs the runtime from step 2), after the server
+   has printed "Initializations complete". The server log line
    `Approved ... with username <name>` is the proof.
 8. **Package for a host**: `scripts\export-opendream.ps1 -Client -GameServer host:1212 -ClientUrl <where you host the update zip>`.
    The folder it writes is described under "Exporting"; `start-server.bat` has
@@ -108,6 +121,46 @@ Which provider is in use is decided in two places only: `-AuthServer`
 (`own` / a URL / nothing = SS14) on the server command line, and
 `UPSTREAM_SS14 on|off` in `config\authconfig.txt` for whether our service also
 admits SS14 accounts. Everything else follows from those two.
+
+## Status and known gaps
+
+As of 2026-11-30, with the engine fork's `fs13` branch:
+
+**Verified.** Both engines compile clean (the dual-compile gate). The server boots
+to "Initializations complete" with no engine exceptions. FS13 accounts and Space
+Station 14 accounts sign in and join through the account service. The standalone
+client package boots, connects and shows the lobby with Frontier Station 13's
+title, icon and art.
+
+**Not verified yet.** An end-to-end run of `export-opendream.ps1`: every step was
+exercised on its own, the whole script with its engine packaging step was not.
+Play past the lobby: character creation, spawn, tgui consoles, chat, Sector View,
+drydock. The persistence round trip against a database. The Linux packages.
+
+**Known gaps**, largest first:
+
+* **Shell-outs do not run.** OpenDream has no `shell()`, so `world.shelleo()`
+  cannot start anything. Affected: the Discord status bot, in-game database
+  backups (`persistence_backups.dm`), the admin deploy verb and the shard admin
+  verbs. The host-side equivalents still work: `scripts\db_schedule_backups.ps1`
+  registers the daily `db_backup.ps1` task, and `scripts\discord_bot_start.bat`
+  starts the bot by hand. The fix belongs in the engine fork: an implementation
+  of `shell()`.
+* **Boot time.** 10 to 16 minutes to "Initializations complete". The persistence
+  station wipe (`persistence_disable_station`, about 195,000 `ChangeTurf` calls
+  over three 255x255 z-levels) is 7 to 13 minutes of it.
+* **Line of sight on verbs.** The 120 verbs declared `set src in view()` accept
+  targets in `range()` instead; see "Accepted warnings".
+* **`icon.Crop()` does nothing** yet: flat-icon generation and the spell HUD
+  charge overlay get the uncropped icon.
+* **Turf reference counts.** A placed turf's reference count still reaches zero
+  through normal releases, which means a reference is missing somewhere in the
+  engine. The fork keeps the turf alive and logs the first ten cases with their
+  stacks; the cause itself is open.
+* **Nothing is upstream yet.** The fork's changes, listed under "One codebase,
+  two engines" and in the fork's README, have not been offered to
+  OpenDreamProject. Pull requests need a GitHub fork of OpenDream under your
+  account.
 
 ## Requirements
 
@@ -375,7 +428,7 @@ have them, or the server boots into the unit-test harness and deletes the world.
 
 These remain in the OpenDream compile and are expected:
 
-* `set src in view()` falls back to `range()` (121 verbs): no line of sight
+* `set src in view()` falls back to `range()` (120 verbs): no line of sight
   requirement for those verbs' targets on OpenDream.
 * `set src = usr.loc` / `set src = world.contents` (5 verbs): same class.
 * `/world.OpenPort()` (TGS DMAPI, 6 sites): the DMAPI is vendored and updated by
@@ -383,6 +436,9 @@ These remain in the OpenDream compile and are expected:
 * `/icon.Crop()` (2 sites: flat-icon generation, spell HUD charge overlay): the
   engine has the proc as a stub; the result is an un-cropped icon until it is
   implemented in the fork.
+* `Empty block` (2 sites, `code/game/dna/genes/disabilities.dm`): `testing()`
+  compiles to nothing outside test builds and leaves an empty `else`. A warning
+  in runtime builds; the CI lint defines `TESTING`, so it never sees one.
 
 ## Test flow
 
@@ -398,14 +454,14 @@ Phase gates, in order. Each one is a hard stop until it passes.
    no runtime errors in the console that BYOND does not also produce. Passed
    on 2026-11-30 (see "Running it here" for the numbers and the list of
    remaining FS13 runtimes).
-3. **Database.** Create a separate test database (`scripts\db_update.ps1`
-   against a new schema), enable SQL in the local config, boot again:
-   persistence must load and save a full round trip (characters, inventory,
-   factions, drydock ships) and `SSdbcore`/`SScentraldb` must report connected.
+3. **Database.** Walkthrough step 4: a separate schema, `dbconfig.txt` pointed
+   at it, `SQL_ENABLED` on. Boot again: persistence must load and save a full
+   round trip (characters, inventory, factions, drydock ships) across a server
+   restart, and `SSdbcore`/`SScentraldb` must report connected.
 4. **Client.** From the SS14 launcher (direct connect to the server's address)
    or `FS13.Login` + `OpenDreamClient` against `scripts\auth-server.ps1` with
-   the server started `-AuthServer http://127.0.0.1:5580/ -NoLocalBypass`: the
-   server log must say "Approved ... with username <account> user ID <id>".
+   the server started `-AuthServer own -NoLocalBypass`: the server log must say
+   "Approved ... with username <account> user ID <id>".
    Then: log in, character creation, cryopod choice, spawn, open a tgui
    console, chat (tgui-panel / goonchat pane), hear lobby music, open and
    leave Sector View, drydock retrieve and stash a ship. Compare each against

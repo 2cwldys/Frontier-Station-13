@@ -21,6 +21,8 @@ scripts\auth-server.ps1                      # builds both tools the first time,
 scripts\run-opendream.ps1 -AuthServer own -NoLocalBypass
 scripts\auth-admin.ps1 import-players        # one account per existing ckey, passwords printed once
 scripts\auth-admin.ps1 add <name>            # or REGISTRATION open and players register themselves
+tools\auth\bin\FS13.Login\FS13.Login.exe --auth http://127.0.0.1:5580/ --server 127.0.0.1:1212
+                                             # sign in and play, on the host itself
 ```
 
 (`.sh` and `.bat` twins of every script exist.) `config\example\authconfig.txt`
@@ -31,6 +33,13 @@ documents every setting; the three that matter:
 | `STORE sqlite data/auth/accounts.db` | a file, nothing to set up |
 | `STORE mariadb` | **the game's own database**: the service reads `config\dbconfig.txt` and keeps `auth_accounts` and `auth_sessions` beside the persistence tables, one database, one backup. `DB_*` lines point it at a separate schema instead (`scripts\auth-db-setup.ps1` creates one). |
 | `UPSTREAM_SS14 on` | **both kinds of account at once.** A join this service does not know is checked against Space Station 14's auth server, the question the game server would otherwise have asked it directly. SS14 players keep using the SS14 launcher, FS13 players use `FS13.Login` or the launcher with `SS14_LAUNCHER_OVERRIDE_AUTH_URL`. `off` = FS13 accounts only. |
+
+`FS13.Login` and the client are .NET 10 programs. On a machine without the .NET
+10 runtime installed system-wide (a development PC with only an SDK folder next
+to the checkouts, for example), set `DOTNET_ROOT` to that folder and `DOTNET_EXE`
+to its `dotnet.exe` in the console before running `FS13.Login.exe`; the scripts
+find a sibling `..\dotnet\` on their own. Players install the runtime once, as
+the download's README says.
 
 For a public server put the service behind HTTPS (Caddy, nginx, Cloudflare) and
 hand out that address: the game server gets it as `auth.server`
