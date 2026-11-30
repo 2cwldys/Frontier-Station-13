@@ -1,8 +1,14 @@
 // FS13 account service: the server side of Robust Toolbox's authentication protocol, so an
 // OpenDream (or any Robust) server whose auth.server points here verifies players against
-// this database and nobody else's. One process, one file, two possible stores (SQLite or
-// the game's MariaDB). The HTTP contract is the one the Space Station 14 launcher and the
-// engine already speak:
+// this database. One process, one file. The accounts live in SQLite or in the game's own
+// MariaDB (the one config/dbconfig.txt names, tables auth_accounts and auth_sessions).
+//
+// With UPSTREAM_SS14 on, players with Space Station 14 accounts keep joining through the
+// SS14 launcher: a join the service does not know is looked up on Space Station 14's auth
+// server, exactly the question the game server would have asked it directly. Both kinds of
+// account on one server, one auth.server setting, and a name can only belong to one of them.
+//
+// The HTTP contract is the one the Space Station 14 launcher and the engine already speak:
 //
 //   POST /api/auth/authenticate   launcher / FS13.Login sign in       -> token
 //   POST /api/auth/register       create an account (REGISTRATION open)
@@ -14,8 +20,8 @@
 //   GET  /api/query/name          look up an account by name
 //   GET  /api/query/userid        look up an account by id
 //
-// Run:    FS13.Auth serve [--config <path>]          (scripts/auth-server.ps1 does this)
-// Admin:  FS13.Auth add|passwd|lock|unlock|list|show ...  (scripts/auth-admin.ps1)
+// Run:    FS13.Auth serve [--config <path>]                     (scripts/auth-server.ps1 does this)
+// Admin:  FS13.Auth add|passwd|lock|unlock|list|show|import-players ...  (scripts/auth-admin.ps1)
 
 using System.Collections.Concurrent;
 using System.Data.Common;
@@ -33,7 +39,7 @@ store.EnsureSchema();
 
 var command = args.FirstOrDefault(a => !a.StartsWith("--") && !Cli.IsValueOf(args, a)) ?? "serve";
 if (command != "serve")
-    return Admin.Run(command, args, store);
+    return Admin.Run(command, args, store, config);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = Array.Empty<string>() });
 builder.WebHost.UseUrls(config.Listen);
@@ -45,6 +51,7 @@ var app = builder.Build();
 var log = app.Logger;
 var joins = new PendingJoins();
 var limiter = new RateLimiter(config.RateLimit, TimeSpan.FromMinutes(10));
+var upstream = new Upstream(config, log);
 
 app.MapGet("/", () => Results.Text("FS13 account service"));
 
@@ -61,7 +68,10 @@ app.MapPost("/api/auth/authenticate", (AuthenticateRequest req, HttpContext ctx)
     if (account is null || !Passwords.Verify(req.Password, account.PasswordHash)) {
         limiter.Failed(ip);
         log.LogInformation("Sign-in refused for {Name} from {Ip}", req.Username ?? req.UserId!.ToString(), ip);
-        return Results.Json(new AuthenticateDenyResponse(["Invalid login credentials."], "InvalidCredentials"), statusCode: 401);
+        var hint = upstream.Enabled && account is null
+            ? "Invalid login credentials. A Space Station 14 account signs in through the SS14 launcher or FS13.Login --ss14."
+            : "Invalid login credentials.";
+        return Results.Json(new AuthenticateDenyResponse([hint], "InvalidCredentials"), statusCode: 401);
     }
     if (account.Locked) {
         log.LogInformation("Sign-in refused for locked account {Name} from {Ip}", account.Username, ip);
@@ -73,7 +83,7 @@ app.MapPost("/api/auth/authenticate", (AuthenticateRequest req, HttpContext ctx)
     return Results.Json(new AuthenticateResponse(token, account.Username, account.UserId, expires));
 });
 
-app.MapPost("/api/auth/register", (RegisterRequest req, HttpContext ctx) => {
+app.MapPost("/api/auth/register", async (RegisterRequest req, HttpContext ctx) => {
     var ip = ClientIp(ctx);
     if (!config.RegistrationOpen)
         return Results.Json(new RegisterResponseError(["Registration is closed on this server. Ask an administrator for an account."]), statusCode: 422);
@@ -87,6 +97,15 @@ app.MapPost("/api/auth/register", (RegisterRequest req, HttpContext ctx) => {
         problems.Add($"Password must be at least {Accounts.MinPasswordLength} characters.");
     if (problems.Count == 0 && store.FindByName(req.Username!) is not null)
         problems.Add("That username is taken.");
+    if (problems.Count == 0 && upstream.Enabled) {
+        // One name, one owner: a name that exists on Space Station 14 would let its holder and this
+        // registrant share a ckey, i.e. each other's characters.
+        var taken = await upstream.NameExists(req.Username!);
+        if (taken is null)
+            problems.Add("Could not check the name against Space Station 14's accounts right now; try again in a minute.");
+        else if (taken == true)
+            problems.Add("That name belongs to a Space Station 14 account. Sign in with it (SS14 launcher or FS13.Login --ss14), or pick another name.");
+    }
     if (problems.Count > 0) {
         limiter.Failed(ip);
         return Results.Json(new RegisterResponseError(problems.ToArray()), statusCode: 422);
@@ -134,33 +153,64 @@ app.MapPost("/api/session/join", (JoinRequest req, HttpContext ctx) => {
     return Results.NoContent();
 });
 
-app.MapGet("/api/session/hasJoined", (string? hash, Guid? userId) => {
+app.MapGet("/api/session/hasJoined", async (string? hash, Guid? userId) => {
     if (userId is null || !Base64.TryDecode(hash, out var hashBytes) || hashBytes.Length != 32)
         return Results.BadRequest();
+
     var account = store.FindById(userId.Value);
-    if (account is null || account.Locked || !joins.Take(userId.Value, hashBytes)) {
-        log.LogInformation("hasJoined: no pending join for {Id}", userId);
+    if (account is not null) {
+        if (account.Locked || !joins.Take(userId.Value, hashBytes)) {
+            log.LogInformation("hasJoined: no pending join for {Name}", account.Username);
+            return Results.Json(new HasJoinedResponse(false, null, null));
+        }
+        log.LogInformation("{Name} joined a server", account.Username);
+        return Results.Json(new HasJoinedResponse(true, account.ToQueryResponse(), new HasJoinedConnectionData([], 0.5f)));
+    }
+
+    if (!upstream.Enabled) {
+        log.LogInformation("hasJoined: unknown user {Id}", userId);
         return Results.Json(new HasJoinedResponse(false, null, null));
     }
 
-    log.LogInformation("{Name} joined a server", account.Username);
-    return Results.Json(new HasJoinedResponse(true, account.ToQueryResponse(), new HasJoinedConnectionData([], 0.5f)));
+    // Not one of ours: a Space Station 14 account joining through the launcher. Ask SS14's auth server
+    // the same question the game server would have asked it directly, and pass its answer through.
+    var answer = await upstream.HasJoined(hash!, userId.Value);
+    if (answer is null)
+        return Results.Json(new HasJoinedResponse(false, null, null));
+    if (answer is { IsValid: true, UserData: not null } && store.FindByName(answer.UserData.UserName) is not null) {
+        log.LogWarning("Refused Space Station 14 account {Name}: an FS13 account owns that name", answer.UserData.UserName);
+        return Results.Json(new HasJoinedResponse(false, null, null));
+    }
+    if (answer.IsValid)
+        log.LogInformation("{Name} joined a server with a Space Station 14 account", answer.UserData?.UserName ?? userId.ToString());
+    return Results.Json(answer);
 });
 
-// ---- lookups (bans, admin tools) ----
+// ---- lookups (bans, admin tools): ours first, then Space Station 14's ----
 
-app.MapGet("/api/query/name", (string? name) => {
-    var account = name is null ? null : store.FindByName(name);
-    return account is null ? Results.NotFound() : Results.Json(account.ToQueryResponse());
+app.MapGet("/api/query/name", async (string? name) => {
+    if (string.IsNullOrEmpty(name))
+        return Results.NotFound();
+    var account = store.FindByName(name);
+    if (account is not null)
+        return Results.Json(account.ToQueryResponse());
+    var remote = upstream.Enabled ? await upstream.QueryName(name) : null;
+    return remote is null ? Results.NotFound() : Results.Json(remote);
 });
 
-app.MapGet("/api/query/userid", (Guid? userId) => {
-    var account = userId is null ? null : store.FindById(userId.Value);
-    return account is null ? Results.NotFound() : Results.Json(account.ToQueryResponse());
+app.MapGet("/api/query/userid", async (Guid? userId) => {
+    if (userId is null)
+        return Results.NotFound();
+    var account = store.FindById(userId.Value);
+    if (account is not null)
+        return Results.Json(account.ToQueryResponse());
+    var remote = upstream.Enabled ? await upstream.QueryUserId(userId.Value) : null;
+    return remote is null ? Results.NotFound() : Results.Json(remote);
 });
 
-log.LogInformation("FS13 account service listening on {Listen}; public address {Public}; store {Store}; registration {Reg}; {Count} accounts",
-    config.Listen, config.PublicUrl, config.StoreDescription, config.RegistrationOpen ? "open" : "closed", store.Count());
+log.LogInformation("FS13 account service listening on {Listen}; public address {Public}; store {Store}; registration {Reg}; Space Station 14 accounts {Ss14}; {Count} accounts",
+    config.Listen, config.PublicUrl, config.StoreDescription, config.RegistrationOpen ? "open" : "closed",
+    config.UpstreamSs14 ? $"accepted via {config.UpstreamSs14Url}" : "not accepted", store.Count());
 app.Run();
 return 0;
 
@@ -309,6 +359,53 @@ sealed class RateLimiter(int limit, TimeSpan window) {
             (_, e) => DateTime.UtcNow - e.Since > window ? (1, DateTime.UtcNow) : (e.Count + 1, e.Since));
 }
 
+/// <summary>Space Station 14's auth server, asked about accounts that are not ours.</summary>
+sealed class Upstream(AuthConfig cfg, ILogger log) {
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
+
+    public bool Enabled => cfg.UpstreamSs14;
+
+    public async Task<HasJoinedResponse?> HasJoined(string hashUrl, Guid userId) {
+        try {
+            using var response = await _http.GetAsync($"{cfg.UpstreamSs14Url}api/session/hasJoined?hash={Uri.EscapeDataString(hashUrl)}&userId={userId}");
+            if (!response.IsSuccessStatusCode) {
+                log.LogWarning("Space Station 14 auth answered {Status} to hasJoined", (int)response.StatusCode);
+                return null;
+            }
+            return await response.Content.ReadFromJsonAsync<HasJoinedResponse>(Json);
+        } catch (Exception e) {
+            log.LogWarning("Space Station 14 auth unreachable for hasJoined: {Error}", e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>true/false when SS14 answered, null when it could not be asked.</summary>
+    public async Task<bool?> NameExists(string name) {
+        try {
+            using var response = await _http.GetAsync($"{cfg.UpstreamSs14Url}api/query/name?name={Uri.EscapeDataString(name)}");
+            if (response.IsSuccessStatusCode) return true;
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
+            return null;
+        } catch (Exception e) {
+            log.LogWarning("Space Station 14 auth unreachable for a name check: {Error}", e.Message);
+            return null;
+        }
+    }
+
+    public Task<QueryUserResponse?> QueryName(string name) => Query($"api/query/name?name={Uri.EscapeDataString(name)}");
+    public Task<QueryUserResponse?> QueryUserId(Guid userId) => Query($"api/query/userid?userId={userId}");
+
+    private async Task<QueryUserResponse?> Query(string path) {
+        try {
+            using var response = await _http.GetAsync(cfg.UpstreamSs14Url + path);
+            return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<QueryUserResponse>(Json) : null;
+        } catch (Exception) {
+            return null;
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 
 sealed class AuthConfig {
@@ -318,15 +415,20 @@ sealed class AuthConfig {
     public string SqlitePath { get; private set; } = "data/auth/accounts.db";
     public string DbAddress { get; private set; } = "127.0.0.1";
     public int DbPort { get; private set; } = 3306;
-    public string DbDatabase { get; private set; } = "fs13_auth";
-    public string DbLogin { get; private set; } = "fs13_auth";
+    public string DbDatabase { get; private set; } = "";
+    public string DbLogin { get; private set; } = "";
     public string DbPassword { get; private set; } = "";
+    public bool DbFromGameConfig { get; private set; }
     public bool RegistrationOpen { get; private set; } = true;
+    public bool UpstreamSs14 { get; private set; } = true;
+    public string UpstreamSs14Url { get; private set; } = "https://auth.spacestation14.com/";
     public TimeSpan TokenLifetime { get; private set; } = TimeSpan.FromDays(30);
     public int RateLimit { get; private set; } = 20;
     public string RootDir { get; private set; } = Directory.GetCurrentDirectory();
 
-    public string StoreDescription => Store == "mariadb" ? $"mariadb {DbLogin}@{DbAddress}:{DbPort}/{DbDatabase}" : $"sqlite {SqlitePath}";
+    public string StoreDescription => Store == "mariadb"
+        ? $"mariadb {DbLogin}@{DbAddress}:{DbPort}/{DbDatabase}{(DbFromGameConfig ? " (the game's own database, from config/dbconfig.txt)" : "")}"
+        : $"sqlite {SqlitePath}";
 
     /// <summary>config/authconfig.txt of the repository this program was built in, or of the current directory.</summary>
     public static string FindDefaultPath() {
@@ -349,16 +451,11 @@ sealed class AuthConfig {
         var cfg = new AuthConfig();
         var full = Path.GetFullPath(path);
         cfg.RootDir = Path.GetDirectoryName(Path.GetDirectoryName(full)!) ?? Directory.GetCurrentDirectory();
-        foreach (var raw in File.ReadAllLines(full)) {
-            var line = raw.Trim();
-            if (line.Length == 0 || line[0] == '#')
-                continue;
-            var split = line.IndexOfAny([' ', '\t']);
-            var key = split < 0 ? line : line[..split];
-            var value = split < 0 ? "" : line[(split + 1)..].Trim();
+        var dbGiven = false;
+        foreach (var (key, value) in KeyValueLines(full)) {
             switch (key.ToUpperInvariant()) {
                 case "LISTEN": cfg.Listen = value; break;
-                case "PUBLIC_URL": cfg.PublicUrl = value.EndsWith('/') ? value : value + "/"; break;
+                case "PUBLIC_URL": cfg.PublicUrl = WithSlash(value); break;
                 case "STORE": {
                     var parts = value.Split([' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
                     cfg.Store = parts[0].ToLowerInvariant();
@@ -366,12 +463,14 @@ sealed class AuthConfig {
                         cfg.SqlitePath = parts[1].Trim();
                     break;
                 }
-                case "DB_ADDRESS": cfg.DbAddress = value; break;
-                case "DB_PORT": cfg.DbPort = int.Parse(value); break;
-                case "DB_DATABASE": cfg.DbDatabase = value; break;
-                case "DB_LOGIN": cfg.DbLogin = value; break;
-                case "DB_PASSWORD": cfg.DbPassword = value; break;
+                case "DB_ADDRESS": cfg.DbAddress = value; dbGiven = true; break;
+                case "DB_PORT": cfg.DbPort = int.Parse(value); dbGiven = true; break;
+                case "DB_DATABASE": cfg.DbDatabase = value; dbGiven = true; break;
+                case "DB_LOGIN": cfg.DbLogin = value; dbGiven = true; break;
+                case "DB_PASSWORD": cfg.DbPassword = value; dbGiven = true; break;
                 case "REGISTRATION": cfg.RegistrationOpen = value.Equals("open", StringComparison.OrdinalIgnoreCase); break;
+                case "UPSTREAM_SS14": cfg.UpstreamSs14 = IsOn(value); break;
+                case "UPSTREAM_SS14_URL": cfg.UpstreamSs14Url = WithSlash(value); break;
                 case "TOKEN_DAYS": cfg.TokenLifetime = TimeSpan.FromDays(double.Parse(value)); break;
                 case "RATE_LIMIT": cfg.RateLimit = int.Parse(value); break;
                 default: Console.Error.WriteLine($"authconfig: unknown key {key} ignored"); break;
@@ -379,8 +478,49 @@ sealed class AuthConfig {
         }
         if (cfg.Store is not ("sqlite" or "mariadb"))
             throw new InvalidOperationException($"authconfig: STORE must be 'sqlite <file>' or 'mariadb', not '{cfg.Store}'");
+        if (cfg.Store == "mariadb" && !dbGiven) {
+            // No DB_* lines: the accounts go into the game's own database, the one the server itself uses.
+            var game = cfg.LoadGameDb();
+            (cfg.DbAddress, cfg.DbPort, cfg.DbDatabase, cfg.DbLogin, cfg.DbPassword) = game;
+            cfg.DbFromGameConfig = true;
+        }
         return cfg;
     }
+
+    /// <summary>The game's database from config/dbconfig.txt (ADDRESS, PORT, DATABASE, LOGIN, PASSWORD).</summary>
+    public (string Address, int Port, string Database, string Login, string Password) LoadGameDb() {
+        var path = Path.Combine(RootDir, "config", "dbconfig.txt");
+        if (!File.Exists(path))
+            throw new InvalidOperationException($"{path} not found: STORE mariadb without DB_* lines uses the game's database, so config/dbconfig.txt must exist.");
+        string address = "127.0.0.1", database = "", login = "", password = "";
+        var port = 3306;
+        foreach (var (key, value) in KeyValueLines(path)) {
+            switch (key.ToUpperInvariant()) {
+                case "ADDRESS": address = value; break;
+                case "PORT": port = int.Parse(value); break;
+                case "DATABASE": database = value; break;
+                case "LOGIN": login = value; break;
+                case "PASSWORD": password = value; break;
+            }
+        }
+        if (database.Length == 0 || login.Length == 0)
+            throw new InvalidOperationException($"{path} has no DATABASE/LOGIN lines.");
+        return (address, port, database, login, password);
+    }
+
+    /// <summary>"KEY value" lines, # comments, the format of every file in config/.</summary>
+    private static IEnumerable<(string Key, string Value)> KeyValueLines(string path) {
+        foreach (var raw in File.ReadAllLines(path, Encoding.UTF8)) {
+            var line = raw.Trim().TrimStart('﻿');
+            if (line.Length == 0 || line[0] == '#')
+                continue;
+            var split = line.IndexOfAny([' ', '\t']);
+            yield return split < 0 ? (line, "") : (line[..split], line[(split + 1)..].Trim());
+        }
+    }
+
+    private static string WithSlash(string url) => url.EndsWith('/') ? url : url + "/";
+    private static bool IsOn(string value) => value.ToLowerInvariant() is "on" or "true" or "yes" or "1";
 }
 
 /// <summary>Accounts and login sessions, in SQLite or MariaDB through plain ADO.NET and one portable SQL dialect.</summary>
@@ -413,16 +553,16 @@ sealed class AccountStore(AuthConfig cfg) {
     public void EnsureSchema() {
         using var c = Open();
         foreach (var sql in new[] {
-            "CREATE TABLE IF NOT EXISTS accounts (user_id CHAR(36) NOT NULL PRIMARY KEY, username VARCHAR(32) NOT NULL, username_lower VARCHAR(32) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, created_utc VARCHAR(40) NOT NULL, locked INT NOT NULL DEFAULT 0, email VARCHAR(255) NULL)",
-            "CREATE TABLE IF NOT EXISTS sessions (token_hash CHAR(64) NOT NULL PRIMARY KEY, user_id CHAR(36) NOT NULL, expires_utc VARCHAR(40) NOT NULL, created_utc VARCHAR(40) NOT NULL)",
-            "CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id)",
+            "CREATE TABLE IF NOT EXISTS auth_accounts (user_id CHAR(36) NOT NULL PRIMARY KEY, username VARCHAR(32) NOT NULL, username_lower VARCHAR(32) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, created_utc VARCHAR(40) NOT NULL, locked INT NOT NULL DEFAULT 0, email VARCHAR(255) NULL)",
+            "CREATE TABLE IF NOT EXISTS auth_sessions (token_hash CHAR(64) NOT NULL PRIMARY KEY, user_id CHAR(36) NOT NULL, expires_utc VARCHAR(40) NOT NULL, created_utc VARCHAR(40) NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS auth_sessions_user ON auth_sessions (user_id)",
         })
             Command(c, sql).ExecuteNonQuery();
     }
 
     public int Count() {
         using var c = Open();
-        return Convert.ToInt32(Command(c, "SELECT COUNT(*) FROM accounts").ExecuteScalar());
+        return Convert.ToInt32(Command(c, "SELECT COUNT(*) FROM auth_accounts").ExecuteScalar());
     }
 
     public Account? FindByName(string name) => FindWhere("username_lower = @v", name.ToLowerInvariant());
@@ -430,7 +570,7 @@ sealed class AccountStore(AuthConfig cfg) {
 
     private Account? FindWhere(string where, string value) {
         using var c = Open();
-        using var reader = Command(c, $"SELECT user_id, username, password_hash, created_utc, locked, email FROM accounts WHERE {where}", ("@v", value)).ExecuteReader();
+        using var reader = Command(c, $"SELECT user_id, username, password_hash, created_utc, locked, email FROM auth_accounts WHERE {where}", ("@v", value)).ExecuteReader();
         return reader.Read() ? Read(reader) : null;
     }
 
@@ -441,7 +581,7 @@ sealed class AccountStore(AuthConfig cfg) {
 
     public List<Account> List() {
         using var c = Open();
-        using var reader = Command(c, "SELECT user_id, username, password_hash, created_utc, locked, email FROM accounts ORDER BY username_lower").ExecuteReader();
+        using var reader = Command(c, "SELECT user_id, username, password_hash, created_utc, locked, email FROM auth_accounts ORDER BY username_lower").ExecuteReader();
         var list = new List<Account>();
         while (reader.Read())
             list.Add(Read(reader));
@@ -451,7 +591,7 @@ sealed class AccountStore(AuthConfig cfg) {
     public Account Create(string username, string passwordHash, string? email) {
         var account = new Account(Guid.NewGuid(), username, passwordHash, DateTimeOffset.UtcNow, false, string.IsNullOrWhiteSpace(email) ? null : email.Trim());
         using var c = Open();
-        Command(c, "INSERT INTO accounts (user_id, username, username_lower, password_hash, created_utc, locked, email) VALUES (@id, @name, @lower, @hash, @created, 0, @email)",
+        Command(c, "INSERT INTO auth_accounts (user_id, username, username_lower, password_hash, created_utc, locked, email) VALUES (@id, @name, @lower, @hash, @created, 0, @email)",
             ("@id", account.UserId.ToString()), ("@name", username), ("@lower", username.ToLowerInvariant()), ("@hash", passwordHash),
             ("@created", account.Created.ToString("O")), ("@email", account.Email)).ExecuteNonQuery();
         return account;
@@ -459,15 +599,15 @@ sealed class AccountStore(AuthConfig cfg) {
 
     public void SetPassword(Guid user, string passwordHash) {
         using var c = Open();
-        Command(c, "UPDATE accounts SET password_hash = @hash WHERE user_id = @id", ("@hash", passwordHash), ("@id", user.ToString())).ExecuteNonQuery();
-        Command(c, "DELETE FROM sessions WHERE user_id = @id", ("@id", user.ToString())).ExecuteNonQuery();
+        Command(c, "UPDATE auth_accounts SET password_hash = @hash WHERE user_id = @id", ("@hash", passwordHash), ("@id", user.ToString())).ExecuteNonQuery();
+        Command(c, "DELETE FROM auth_sessions WHERE user_id = @id", ("@id", user.ToString())).ExecuteNonQuery();
     }
 
     public void SetLocked(Guid user, bool locked) {
         using var c = Open();
-        Command(c, "UPDATE accounts SET locked = @locked WHERE user_id = @id", ("@locked", locked ? 1 : 0), ("@id", user.ToString())).ExecuteNonQuery();
+        Command(c, "UPDATE auth_accounts SET locked = @locked WHERE user_id = @id", ("@locked", locked ? 1 : 0), ("@id", user.ToString())).ExecuteNonQuery();
         if (locked)
-            Command(c, "DELETE FROM sessions WHERE user_id = @id", ("@id", user.ToString())).ExecuteNonQuery();
+            Command(c, "DELETE FROM auth_sessions WHERE user_id = @id", ("@id", user.ToString())).ExecuteNonQuery();
     }
 
     /// <summary>A fresh login token for the account; only its SHA-256 is stored.</summary>
@@ -475,15 +615,15 @@ sealed class AccountStore(AuthConfig cfg) {
         var token = Base64.UrlEncode(RandomNumberGenerator.GetBytes(32));
         var expires = DateTimeOffset.UtcNow + lifetime;
         using var c = Open();
-        Command(c, "DELETE FROM sessions WHERE expires_utc < @now", ("@now", DateTimeOffset.UtcNow.ToString("O"))).ExecuteNonQuery();
-        Command(c, "INSERT INTO sessions (token_hash, user_id, expires_utc, created_utc) VALUES (@hash, @id, @expires, @created)",
+        Command(c, "DELETE FROM auth_sessions WHERE expires_utc < @now", ("@now", DateTimeOffset.UtcNow.ToString("O"))).ExecuteNonQuery();
+        Command(c, "INSERT INTO auth_sessions (token_hash, user_id, expires_utc, created_utc) VALUES (@hash, @id, @expires, @created)",
             ("@hash", TokenHash(token)), ("@id", user.ToString()), ("@expires", expires.ToString("O")), ("@created", DateTimeOffset.UtcNow.ToString("O"))).ExecuteNonQuery();
         return (token, expires);
     }
 
     public Session? FindSession(string token) {
         using var c = Open();
-        using var reader = Command(c, "SELECT user_id, expires_utc FROM sessions WHERE token_hash = @hash", ("@hash", TokenHash(token))).ExecuteReader();
+        using var reader = Command(c, "SELECT user_id, expires_utc FROM auth_sessions WHERE token_hash = @hash", ("@hash", TokenHash(token))).ExecuteReader();
         if (!reader.Read())
             return null;
         var session = new Session(Guid.Parse(reader.GetString(0)), DateTimeOffset.Parse(reader.GetString(1), null, System.Globalization.DateTimeStyles.RoundtripKind));
@@ -492,7 +632,7 @@ sealed class AccountStore(AuthConfig cfg) {
 
     public void DeleteSession(string token) {
         using var c = Open();
-        Command(c, "DELETE FROM sessions WHERE token_hash = @hash", ("@hash", TokenHash(token))).ExecuteNonQuery();
+        Command(c, "DELETE FROM auth_sessions WHERE token_hash = @hash", ("@hash", TokenHash(token))).ExecuteNonQuery();
     }
 
     private static string TokenHash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
@@ -514,7 +654,7 @@ static class Cli {
 }
 
 static class Admin {
-    public static int Run(string command, string[] args, AccountStore store) {
+    public static int Run(string command, string[] args, AccountStore store, AuthConfig cfg) {
         var positional = args.Where(a => !a.StartsWith("--") && !Cli.IsValueOf(args, a)).Skip(1).ToArray();
         switch (command) {
             case "add": {
@@ -563,9 +703,42 @@ static class Admin {
                 Console.WriteLine($"{all.Count} account(s)");
                 return 0;
             }
+            case "import-players":
+                return ImportPlayers(store, cfg, dryRun: args.Contains("--dry-run"));
             default:
                 return Usage();
         }
+    }
+
+    /// <summary>
+    /// One account per ckey the game has ever seen (ss13_player in the game's database), each with a
+    /// generated password printed once, so existing BYOND players keep their characters, money and ships
+    /// under the same ckey the day the server moves. Names that already have an account are left alone.
+    /// </summary>
+    private static int ImportPlayers(AccountStore store, AuthConfig cfg, bool dryRun) {
+        var (address, port, database, login, password) = cfg.LoadGameDb();
+        var ckeys = new List<string>();
+        using (var game = new MySqlConnection($"Server={address};Port={port};Database={database};User ID={login};Password={password};")) {
+            game.Open();
+            using var command = game.CreateCommand();
+            command.CommandText = "SELECT DISTINCT ckey FROM ss13_player WHERE ckey <> '' ORDER BY ckey";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                ckeys.Add(reader.GetString(0));
+        }
+
+        int created = 0, existing = 0, invalid = 0;
+        foreach (var ckey in ckeys) {
+            if (!Accounts.ValidUsername(ckey, out _)) { invalid++; Console.Error.WriteLine($"skipped {ckey}: not a valid username"); continue; }
+            if (store.FindByName(ckey) is not null) { existing++; continue; }
+            if (dryRun) { Console.WriteLine($"would create {ckey}"); created++; continue; }
+            var generated = Passwords.Generate();
+            store.Create(ckey, Passwords.Hash(generated), null);
+            Console.WriteLine($"{ckey} {generated}");
+            created++;
+        }
+        Console.Error.WriteLine($"{ckeys.Count} ckeys in {database}.ss13_player: {created} {(dryRun ? "to create" : "created")}, {existing} already had an account, {invalid} skipped");
+        return 0;
     }
 
     private static void Print(Account a) =>
@@ -582,6 +755,7 @@ static class Admin {
         Console.Error.WriteLine("       FS13.Auth passwd <username> [--password <pw>]");
         Console.Error.WriteLine("       FS13.Auth lock|unlock|show <username>");
         Console.Error.WriteLine("       FS13.Auth list");
+        Console.Error.WriteLine("       FS13.Auth import-players [--dry-run]     one account per ckey in the game's ss13_player table");
         return 2;
     }
 }

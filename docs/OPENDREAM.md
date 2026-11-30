@@ -61,6 +61,54 @@ D:\FS13\
   logs\                            every compile/build/boot log of the port
 ```
 
+## Walkthrough: from this checkout to a server people can join
+
+Every step is a script in this repository; nothing is typed into another tool.
+Windows paths are shown, every script has a `.sh` twin.
+
+1. **Publish the two repositories** (once). `D:\FS13\WHICH-REPO-IS-WHICH.txt` is the
+   legend. The game repository already exists; push the `opendream` branch. The
+   engine fork is new: create an empty GitHub repository named
+   `Frontier-Station-13-OpenDream`, add `D:\FS13\Frontier-Station-13-OpenDream` to
+   GitHub Desktop and publish branches `fs13` and `master`. Then, in the game
+   clone, `git submodule sync` so `engine\` points at GitHub instead of the local
+   folder. A fresh machine gets everything with
+   `git clone --recurse-submodules -b opendream <game repo>`.
+2. **Toolchain**: the .NET SDK pinned in `dependencies.sh` (`DOTNET_SDK_VERSION`),
+   Docker Desktop for the database (as today), BYOND only while the dual-compile
+   gate is kept.
+3. **Build**: `scripts\build-opendream.ps1 -BuildEngine` (engine + game, first
+   time), later `scripts\build-opendream.ps1`. Before merging anything:
+   `scripts\dual-compile.ps1` must say `BYOND: CLEAN` and `OpenDream: CLEAN`.
+4. **Database**: `scripts\db_setup.ps1` as today for the game's MariaDB. For a test
+   server next to the live one, `scripts\db_update.ps1 -Database aurora_persist_od -Create`
+   and point `config\dbconfig.txt` at that schema; never at the live one.
+5. **Accounts** (`tools\auth\README.md`): edit `config\authconfig.txt`:
+   `STORE mariadb` to keep accounts in the game's database (it reads
+   `config\dbconfig.txt`), `UPSTREAM_SS14 on` to also admit Space Station 14
+   accounts, `REGISTRATION closed` while you seed. Then
+   `scripts\auth-server.ps1` (leave it running),
+   `scripts\auth-admin.ps1 import-players` (every existing ckey becomes an
+   account; hand out the printed passwords), set `REGISTRATION open`.
+   For players outside your machine, publish the service behind HTTPS and put
+   that address in `PUBLIC_URL`.
+6. **Run the server**: `scripts\run-opendream.ps1 -AuthServer own`
+   (`-NoLocalBypass` when you test accounts from the same machine; `-Port N` for
+   a second server). Without `-AuthServer` it checks Space Station 14 accounts
+   only, like a plain OpenDream server.
+7. **Join**: SS14 launcher players direct-connect to `host:1212`. Everyone else
+   runs `FS13.Login` from the player download (next section), which signs in,
+   fetches the server key and starts the client. The server log line
+   `Approved ... with username <name>` is the proof.
+8. **Package for a host**: `scripts\export-opendream.ps1 -Client -GameServer host:1212 -ClientUrl <where you host the update zip>`.
+   The folder it writes is described under "Exporting"; `start-server.bat` has
+   an `AUTH_SERVER` line to fill in.
+
+Which provider is in use is decided in two places only: `-AuthServer`
+(`own` / a URL / nothing = SS14) on the server command line, and
+`UPSTREAM_SS14 on|off` in `config\authconfig.txt` for whether our service also
+admits SS14 accounts. Everything else follows from those two.
+
 ## Requirements
 
 * .NET SDK pinned in `dependencies.sh` (`DOTNET_SDK_VERSION`, currently 10.0.x).
@@ -152,6 +200,30 @@ builds one deployable folder (default `exports\opendream-<timestamp>`, gitignore
 The BYOND deliverable (`aurorastation.dmb`/`.rsc` for DreamDaemon) is unchanged
 and is not part of this package.
 
+## Players: what they download, how they get updates
+
+The game content never ships to players. Icons, sounds, maps, the interface
+and every tgui bundle are streamed by the server when a client connects (the
+engine's resource protocol), exactly as DreamSeeker fetched the `.rsc`. What a
+player keeps on disk is the **engine client**, which only changes when the
+engine fork changes. Two ways to get it:
+
+| Route | Player installs | Game updates | Client (engine) updates | Depends on |
+| --- | --- | --- | --- | --- |
+| **SS14 launcher** | the launcher, from spacestation14.com | automatic (streamed) | automatic: the launcher downloads the engine build the server names and our `Content.Client.zip` from the server itself (hybrid ACZ) | Space Wizards' launcher, auth and engine CDN |
+| **FS13.Login** (player download) | one zip from us, plus the .NET runtime | automatic (streamed) | `FS13.Login` compares the server's `build.fork_id` (`fs13-<engine commit>`) with `client\client-version.txt`; when they differ and `fs13-login.txt` names `CLIENT_URL`, it downloads the update zip and swaps `client\` before starting | nothing outside this repository and your host |
+
+The player download comes out of `scripts\export-opendream.ps1 -Client`
+(`fs13-client-<rid>.zip`, about 370 MB with the embedded Chromium that
+`browse()` and tgui windows need, plus `fs13-client-update-<rid>.zip`, the
+`client\` folder only). Serving updates is therefore: export, upload
+`fs13-client-update-<rid>.zip` to the `CLIENT_URL` you chose (a GitHub release
+asset works, `releases/latest/download/<name>` is a stable address), start the
+server package whose `start-server.*` carries the matching `build.fork_id`.
+Players get the new client on their next sign-in. A delta tool (DeltaPatcher)
+could shrink that download later; with engine updates this rare, a full zip is
+the simpler first version. The SS14-launcher route needs none of this.
+
 ## Accounts, logins and ckeys
 
 A player's `ckey` on OpenDream is their Robust session username
@@ -178,17 +250,23 @@ What that means for FS13, whose persistence is keyed entirely by ckey:
   launcher would. `tools\auth\README.md` has the details; the short form:
 
   ```
-  scripts\auth-server.ps1                                   # the account service (port 5580, SQLite store)
-  scripts\run-opendream.ps1 -AuthServer http://127.0.0.1:5580/ -NoLocalBypass
-  scripts\auth-admin.ps1 add <name>                         # or REGISTRATION open and players register
+  scripts\auth-server.ps1                                   # the account service (port 5580)
+  scripts\run-opendream.ps1 -AuthServer own -NoLocalBypass  # the game server verifies against it
+  scripts\auth-admin.ps1 import-players                     # existing ckeys become accounts
   scripts\export-opendream.ps1 -Client                      # the player download: client + FS13.Login
   ```
 
-  `scripts\auth-db-setup.ps1` moves the store into the game's MariaDB container
-  when you want one database to back up. The SS14 launcher keeps working
-  against the same service (`SS14_LAUNCHER_OVERRIDE_AUTH_URL`), and Space
-  Station 14's public auth server remains the zero-setup default: none of this
-  is required to start, all of it is required to be independent.
+  Three lines in `config\authconfig.txt` decide the rest: `STORE mariadb` puts
+  the accounts in the game's own database (read from `config\dbconfig.txt`,
+  tables `auth_accounts`/`auth_sessions` beside the persistence tables, one
+  backup); `UPSTREAM_SS14 on` lets Space Station 14 accounts join the same
+  server through the SS14 launcher, because a join our service does not know is
+  checked against SS14's auth server and its answer passed through (both kinds
+  of account at once, one `auth.server` setting; `off` = FS13 accounts only);
+  `REGISTRATION open|closed`. The SS14 launcher also works directly against our
+  service (`SS14_LAUNCHER_OVERRIDE_AUTH_URL`), and SS14's public auth remains
+  the zero-setup default when `-AuthServer` is not given: none of this is
+  required to start, all of it is required to be independent.
 * **Never run a persistence server with `Disabled`, and treat `Optional` as
   testing-only**: a guest can claim any guest name, i.e. any other guest's
   characters, bank account and ships. `Required` -- against your own service

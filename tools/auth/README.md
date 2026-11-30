@@ -4,64 +4,90 @@ Your own login server for Frontier Station 13 on OpenDream. It is the server
 side of the authentication protocol built into the engine (Robust Toolbox), the
 same one the Space Station 14 launcher and `auth.spacestation14.com` speak, so
 the engine's normal `auth.mode Required` verifies every player against **this**
-database. No BYOND account, no Space Station 14 account, no third party.
+database. No BYOND account, no third party, and Space Station 14 accounts can
+keep working beside it or be switched off with one line.
 
 Two programs, both in this folder, both plain .NET 10 console applications:
 
 | Program | Runs on | Does |
 | --- | --- | --- |
-| `FS13.Auth` | the host, next to the game server | accounts, passwords, login tokens, the join check the game server asks for; an admin command line |
-| `FS13.Login` | the player's machine, next to `OpenDreamClient` | signs the player in, fetches the server's key, starts the client with the login the way the launcher would |
+| `FS13.Auth` | the host, next to the game server | accounts, passwords, login tokens, the join check the game server asks for, the hand-off to Space Station 14's auth for SS14 accounts; an admin command line |
+| `FS13.Login` | the player's machine, next to `OpenDreamClient` | signs the player in (FS13 or SS14 account), fetches the server's key, starts the client with the login the way the launcher would |
 
 ## Run it
 
 ```
-scripts\auth-server.ps1            # builds both tools the first time, then serves on config\authconfig.txt
-scripts\run-opendream.ps1 -AuthServer http://127.0.0.1:5580/ -NoLocalBypass
-scripts\auth-admin.ps1 add ccw2007 # or let players register themselves (REGISTRATION open)
+scripts\auth-server.ps1                      # builds both tools the first time, then serves on config\authconfig.txt
+scripts\run-opendream.ps1 -AuthServer own -NoLocalBypass
+scripts\auth-admin.ps1 import-players        # one account per existing ckey, passwords printed once
+scripts\auth-admin.ps1 add <name>            # or REGISTRATION open and players register themselves
 ```
 
-(`.sh` and `.bat` twins of every script exist.) The service keeps its accounts
-in SQLite (`data\auth\accounts.db`) until you point it at the game's MariaDB:
-`scripts\auth-db-setup.ps1` creates the schema and user in the `aurora-db`
-container and prints the `config\authconfig.txt` lines to switch over.
-`config\example\authconfig.txt` documents every setting.
+(`.sh` and `.bat` twins of every script exist.) `config\example\authconfig.txt`
+documents every setting; the three that matter:
+
+| Line | Choice |
+| --- | --- |
+| `STORE sqlite data/auth/accounts.db` | a file, nothing to set up |
+| `STORE mariadb` | **the game's own database**: the service reads `config\dbconfig.txt` and keeps `auth_accounts` and `auth_sessions` beside the persistence tables, one database, one backup. `DB_*` lines point it at a separate schema instead (`scripts\auth-db-setup.ps1` creates one). |
+| `UPSTREAM_SS14 on` | **both kinds of account at once.** A join this service does not know is checked against Space Station 14's auth server, the question the game server would otherwise have asked it directly. SS14 players keep using the SS14 launcher, FS13 players use `FS13.Login` or the launcher with `SS14_LAUNCHER_OVERRIDE_AUTH_URL`. `off` = FS13 accounts only. |
 
 For a public server put the service behind HTTPS (Caddy, nginx, Cloudflare) and
-hand out that address: the game server gets it as `auth.server`, players give it
-to `FS13.Login` (or it ships pre-filled in `fs13-login.txt` beside the client,
-which `scripts\export-opendream.ps1 -Client` writes).
+hand out that address: the game server gets it as `auth.server`
+(`-AuthServer own` reads `PUBLIC_URL`), players give it to `FS13.Login`, or it
+ships pre-filled in `fs13-login.txt` beside the client that
+`scripts\export-opendream.ps1 -Client` writes.
+
+## The player download and its updates
+
+`scripts\export-opendream.ps1 -Client -GameServer host:1212 -ClientUrl <url>`
+produces `fs13-client-<rid>.zip`: `FS13.Login`, `fs13-login.txt` (AUTH, SERVER,
+CLIENT_URL) and `client\`, the engine client with the embedded Chromium that
+`browse()` and tgui need (about 370 MB; the game content itself is streamed by
+the server at connect, so it is not in there). It also produces
+`fs13-client-update-<rid>.zip`, the `client\` folder alone: host that file at
+`CLIENT_URL`. The server started from the same export advertises
+`build.fork_id = fs13-<engine commit>`; when a player's `client\client-version.txt`
+differs, `FS13.Login` downloads the update zip and swaps `client\` before
+starting. `--no-update` skips the check, `--update` forces it. Players need the
+.NET runtime the server was built with (see `dependencies.sh`).
 
 ## How a player gets in
 
-1. `FS13.Login` posts the username and password to `api/auth/authenticate` and
-   receives a token (kept in the player's profile, refreshed before it expires,
-   so the password is typed about once a month).
+1. `FS13.Login` posts the username and password to `api/auth/authenticate` on
+   the chosen account server (ours, or SS14's with `--ss14`, two-factor code
+   included) and receives a token, kept in the player's profile and refreshed
+   before it expires, so the password is typed about once a month.
 2. It reads `http://<server>/info` for the game server's public key, like the
    launcher does.
 3. It starts `OpenDreamClient --launcher --connect-address <server>` with
    `ROBUST_AUTH_TOKEN`, `ROBUST_AUTH_USERID`, `ROBUST_AUTH_PUBKEY` and
    `ROBUST_AUTH_SERVER` set, exactly what the launcher hands the client.
-4. During the connection handshake the client posts a one-time hash to
-   `api/session/join`; the game server asks `api/session/hasJoined` about it and
-   lets the player in as that account. The ckey is the account name.
-
-The Space Station 14 launcher also works against this service: it honours the
-environment variable `SS14_LAUNCHER_OVERRIDE_AUTH_URL`, so a player who sets it
-to your service's address can register and log in from the normal launcher.
+4. During the connection handshake the client posts a one-time hash to its
+   account server's `api/session/join`; the game server asks **this** service's
+   `api/session/hasJoined` about it. Our accounts are answered from the
+   database; anyone else is looked up on Space Station 14's auth (when
+   `UPSTREAM_SS14` is on) and its answer passed through. The player enters as
+   that account; the ckey is the account name.
 
 ## Accounts and ckeys
 
 Usernames follow the engine's rule (A-Z, 0-9, underscore; 3 to 32 characters)
-and are the player's ckey. With `REGISTRATION closed`, `auth-admin add <name>`
-is the only way an account appears, which lets you create every existing
-player's account under their BYOND key before opening: their characters,
-money and ships carry over untouched.
+and are the player's ckey, so a name must belong to exactly one person:
 
-Passwords are stored as PBKDF2-SHA256 (600k rounds, random salt). Tokens are
-32 random bytes; only their SHA-256 is stored. Failed sign-ins are limited per
+* `auth-admin import-players` creates an account for every ckey in the game's
+  `ss13_player` table (generated passwords, printed once, hand them out), so
+  existing BYOND players keep their characters, money and ships. Run it with
+  `REGISTRATION closed`, then open.
+* With `UPSTREAM_SS14 on`, registering a name that already exists on Space
+  Station 14 is refused, and an SS14 player whose name is an FS13 account is
+  refused at the door; `auth-admin add` is the one way around it, on purpose.
+
+Passwords are stored as PBKDF2-SHA256 (600k rounds, random salt). Tokens are 32
+random bytes; only their SHA-256 is stored. Failed sign-ins are limited per
 address (`RATE_LIMIT` per 10 minutes). Locking an account (`auth-admin lock`)
-drops its tokens and refuses its joins at once.
+drops its tokens and refuses its joins at once. The service never sees SS14
+passwords: those players sign in with Space Station 14 directly.
 
 ## Endpoints (for the curious)
 

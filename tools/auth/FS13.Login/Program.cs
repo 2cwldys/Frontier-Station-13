@@ -1,17 +1,26 @@
 // FS13 login tool: what the Space Station 14 launcher does for one player, as a small console
-// program. It signs in against the FS13 account service (tools/auth/FS13.Auth), asks the game
-// server for its public key, hands the engine's client the login the way the launcher does
+// program. It signs in against an account server (the FS13 account service, tools/auth/FS13.Auth,
+// or Space Station 14's own with --ss14), asks the game server for its public key, keeps the
+// client folder current, hands the engine's client the login the way the launcher does
 // (ROBUST_AUTH_* environment variables) and starts OpenDreamClient connected to the server.
 //
-//   FS13.Login [--auth <url>] [--server <host:port>] [--username <name>] [--password <pw>]
-//              [--register] [--client <OpenDreamClient.exe or .dll>] [--headless]
-//              [--print-env] [--forget]
+//   FS13.Login [--auth <url> | --ss14] [--server <host:port>] [--username <name>] [--password <pw>]
+//              [--tfa <code>] [--register] [--client <OpenDreamClient.exe or .dll>] [--headless]
+//              [--print-env] [--forget] [--no-update] [--update]
 //
-// Anything not given is read from fs13-login.txt beside the program (AUTH, SERVER, CLIENT
-// lines), then asked for. The login token is kept in the user's profile so the password is
-// asked once per month, not once per session; --forget drops it.
+// Anything not given is read from fs13-login.txt beside the program (AUTH, SS14_AUTH, SERVER,
+// CLIENT, CLIENT_URL lines), then asked for. The login token is kept in the user's profile so the
+// password is asked about once a month, not once per session; --forget drops it.
+//
+// Updates: the game's own content (icons, sounds, interface) is streamed by the server at connect,
+// so the folder a player keeps is only the engine client, which changes rarely. A server started
+// by the repository's scripts advertises the client build it belongs to as build.fork_id
+// ("fs13-<engine commit>") in /info; when that differs from client\client-version.txt and
+// fs13-login.txt names a CLIENT_URL, the new client zip is downloaded and swapped in before the
+// client starts. No launcher, no patcher.
 
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -27,16 +36,25 @@ if (options.Forget) {
         return 0;
 }
 
-var authUrl = options.Auth ?? Ask("Account server (e.g. https://auth.example.org/)");
+// ---- 0. which account server ----
+var cached = TokenCache.Load();
+var authUrl = options.Ss14 ? options.Ss14Auth : options.Auth;
+if (authUrl is null && cached is not null && !options.Ss14)
+    authUrl = cached.Auth;
+if (authUrl is null) {
+    Console.WriteLine("Sign in with:  1) a Frontier Station 13 account   2) a Space Station 14 account");
+    authUrl = Ask("Choice (1/2)") == "2" ? options.Ss14Auth : Ask("FS13 account server (e.g. https://auth.example.org/)");
+}
 if (!authUrl.EndsWith('/'))
     authUrl += "/";
+var isSs14 = authUrl.Equals(options.Ss14Auth, StringComparison.OrdinalIgnoreCase);
+
 var server = options.Server ?? Ask("Game server (host:port, e.g. play.example.org:1212)");
 if (!server.Contains(':'))
     server += ":1212";
 
 // ---- 1. a valid login token: cached, refreshed, or freshly obtained ----
 Login? login = null;
-var cached = TokenCache.Load();
 if (cached is not null && cached.Auth == authUrl && (options.Username is null || cached.Username.Equals(options.Username, StringComparison.OrdinalIgnoreCase))) {
     if (await Ping(http, authUrl, cached.Token)) {
         login = cached;
@@ -52,33 +70,55 @@ if (login is null) {
     var username = options.Username ?? Ask("Username");
     var password = options.Password ?? AskHidden("Password");
     if (options.Register) {
-        var registered = await Register(http, authUrl, username, password);
-        if (!registered)
+        if (isSs14) {
+            Console.Error.WriteLine("Space Station 14 accounts are created at spacestation14.com, not here.");
+            return 1;
+        }
+        if (!await Register(http, authUrl, username, password))
             return 1;
         Console.WriteLine($"Account {username} created.");
     }
-    login = await Authenticate(http, authUrl, username, password);
+    login = await Authenticate(http, authUrl, username, password, options.Tfa);
     if (login is null)
         return 1;
     TokenCache.Save(login);
-    Console.WriteLine($"Signed in as {login.Username}.");
+    Console.WriteLine($"Signed in as {login.Username}{(isSs14 ? " (Space Station 14 account)" : "")}.");
 }
 
-// ---- 2. the game server's public key, from its status endpoint, like the launcher does ----
+// ---- 2. the game server's public key and client version, from its status endpoint, like the launcher does ----
 string? serverPublicKey = null;
+string? serverClientVersion = null;
 try {
     var info = await http.GetFromJsonAsync<JsonNode>($"http://{server}/info");
     var auth = info?["auth"];
     serverPublicKey = auth?["public_key"]?.GetValue<string>();
     var mode = auth?["mode"]?.GetValue<string>();
-    Console.WriteLine($"Server {server}: auth mode {mode ?? "?"}{(serverPublicKey is null ? ", no public key" : "")}.");
+    // build.fork_id is ours to set (the engine fills build.version itself); the scripts set it to fs13-<engine commit>.
+    var forkId = info?["build"]?["fork_id"]?.GetValue<string>();
+    serverClientVersion = forkId is not null && forkId.StartsWith("fs13-", StringComparison.Ordinal) ? forkId : null;
+    Console.WriteLine($"Server {server}: auth mode {mode ?? "?"}{(serverPublicKey is null ? ", no public key" : "")}{(serverClientVersion is null ? "" : $", client build {serverClientVersion}")}.");
     if (mode == "Disabled")
         Console.WriteLine("Note: this server does not check accounts; your name is whatever you typed.");
 } catch (Exception e) {
     Console.WriteLine($"Could not read http://{server}/info ({e.Message}); connecting anyway, the client will take the key from the server.");
 }
 
-// ---- 3. start the client the way the launcher would ----
+// ---- 3. the client folder, updated if the server was built for a newer one ----
+var client = options.Client ?? ClientLocator.Find();
+if (!options.NoUpdate && options.ClientUrl is not null) {
+    var installed = ClientLocator.InstalledVersion(client);
+    var wanted = options.ForceUpdate ? "(forced)" : serverClientVersion;
+    if (!string.IsNullOrEmpty(wanted) && (options.ForceUpdate || client is null || installed != wanted)) {
+        Console.WriteLine($"Client {(client is null ? "not installed" : $"version {installed ?? "unknown"}")}, server wants {wanted}: downloading {options.ClientUrl}");
+        var updated = await ClientUpdater.Install(http, options.ClientUrl, wanted);
+        if (updated is not null)
+            client = updated;
+        else
+            Console.WriteLine("Update failed; starting the installed client anyway.");
+    }
+}
+
+// ---- 4. start the client the way the launcher would ----
 var env = new Dictionary<string, string> {
     ["ROBUST_AUTH_TOKEN"] = login.Token,
     ["ROBUST_AUTH_USERID"] = login.UserId.ToString(),
@@ -91,10 +131,9 @@ var clientArgs = new List<string> { "--launcher", "--connect-address", server, "
 if (options.Headless)
     clientArgs.Add("--headless");
 
-var client = options.Client ?? ClientLocator.Find();
 if (options.PrintEnv || client is null) {
     if (client is null)
-        Console.WriteLine("No OpenDreamClient found beside this program or in an engine checkout; pass --client <path>. The login itself worked; to start the client by hand:");
+        Console.WriteLine("No OpenDreamClient found (client\\ beside this program, an engine checkout, or --client <path>); the login itself worked. To start a client by hand:");
     foreach (var (key, value) in env)
         Console.WriteLine($"set {key}={value}");
     Console.WriteLine($"OpenDreamClient {string.Join(' ', clientArgs)}");
@@ -104,7 +143,7 @@ if (options.PrintEnv || client is null) {
 var start = ClientLocator.StartInfo(client, clientArgs);
 foreach (var (key, value) in env)
     start.Environment[key] = value;
-Console.WriteLine($"Starting {start.FileName} {start.Arguments}");
+Console.WriteLine($"Starting {start.FileName} {string.Join(' ', start.ArgumentList)}");
 using var process = Process.Start(start);
 if (process is null) {
     Console.Error.WriteLine("The client did not start.");
@@ -161,30 +200,38 @@ static async Task<Login?> Refresh(HttpClient http, string authUrl, Login current
     }
 }
 
-static async Task<Login?> Authenticate(HttpClient http, string authUrl, string username, string password) {
-    HttpResponseMessage response;
-    try {
-        response = await http.PostAsJsonAsync(authUrl + "api/auth/authenticate", new { username, password });
-    } catch (Exception e) {
-        Console.Error.WriteLine($"Cannot reach the account server at {authUrl}: {e.Message}");
-        return null;
-    }
-    using (response) {
-        if (response.IsSuccessStatusCode) {
-            var body = await response.Content.ReadFromJsonAsync<JsonNode>();
-            return new Login(authUrl, body!["username"]!.GetValue<string>(), body["userId"]!.GetValue<Guid>(),
-                body["token"]!.GetValue<string>(), body["expireTime"]!.GetValue<DateTimeOffset>());
+static async Task<Login?> Authenticate(HttpClient http, string authUrl, string username, string password, string? tfaCode) {
+    for (var attempt = 0; attempt < 2; attempt++) {
+        HttpResponseMessage response;
+        try {
+            response = await http.PostAsJsonAsync(authUrl + "api/auth/authenticate", new { username, password, tfaCode });
+        } catch (Exception e) {
+            Console.Error.WriteLine($"Cannot reach the account server at {authUrl}: {e.Message}");
+            return null;
         }
-        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized) {
-            var body = await response.Content.ReadFromJsonAsync<JsonNode>();
-            var code = body?["code"]?.GetValue<string>() ?? "InvalidCredentials";
-            var errors = body?["errors"]?.AsArray().Select(e => e?.GetValue<string>()).Where(s => !string.IsNullOrEmpty(s)) ?? [];
+        using (response) {
+            if (response.IsSuccessStatusCode) {
+                var body = await response.Content.ReadFromJsonAsync<JsonNode>();
+                return new Login(authUrl, body!["username"]!.GetValue<string>(), body["userId"]!.GetValue<Guid>(),
+                    body["token"]!.GetValue<string>(), body["expireTime"]!.GetValue<DateTimeOffset>());
+            }
+            if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized) {
+                Console.Error.WriteLine($"Sign-in failed: the account server answered {(int)response.StatusCode} {response.ReasonPhrase}.");
+                return null;
+            }
+            var deny = await response.Content.ReadFromJsonAsync<JsonNode>();
+            var code = deny?["code"]?.GetValue<string>() ?? "InvalidCredentials";
+            if (code == "TfaRequired" && attempt == 0) {
+                // Space Station 14 accounts may have two-factor sign-in on; one code, one retry.
+                tfaCode = Ask("Two-factor code");
+                continue;
+            }
+            var errors = deny?["errors"]?.AsArray().Select(e => e?.GetValue<string>()).Where(s => !string.IsNullOrEmpty(s)) ?? [];
             Console.Error.WriteLine($"Sign-in refused ({code}): {string.Join(" ", errors)}");
             return null;
         }
-        Console.Error.WriteLine($"Sign-in failed: the account server answered {(int)response.StatusCode} {response.ReasonPhrase}.");
-        return null;
     }
+    return null;
 }
 
 static async Task<bool> Register(HttpClient http, string authUrl, string username, string password) {
@@ -199,16 +246,23 @@ static async Task<bool> Register(HttpClient http, string authUrl, string usernam
 
 sealed record Login(string Auth, string Username, Guid UserId, string Token, DateTimeOffset ExpireTime);
 
-sealed record Options(string? Auth, string? Server, string? Username, string? Password, string? Client, bool Register, bool Headless, bool PrintEnv, bool Forget) {
+sealed record Options(string? Auth, string Ss14Auth, bool Ss14, string? Server, string? Username, string? Password, string? Tfa, string? Client,
+    string? ClientUrl, bool Register, bool Headless, bool PrintEnv, bool Forget, bool NoUpdate, bool ForceUpdate) {
+    private const string DefaultSs14Auth = "https://auth.spacestation14.com/";
+
     public static Options Parse(string[] args) {
         string? Value(string name) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         var file = Defaults();
         return new Options(
             Value("--auth") ?? Environment.GetEnvironmentVariable("FS13_AUTH_URL") ?? file.GetValueOrDefault("AUTH"),
+            file.GetValueOrDefault("SS14_AUTH") ?? DefaultSs14Auth,
+            args.Contains("--ss14"),
             Value("--server") ?? Environment.GetEnvironmentVariable("FS13_SERVER") ?? file.GetValueOrDefault("SERVER"),
-            Value("--username"), Value("--password"),
+            Value("--username"), Value("--password"), Value("--tfa"),
             Value("--client") ?? Environment.GetEnvironmentVariable("FS13_CLIENT") ?? file.GetValueOrDefault("CLIENT"),
-            args.Contains("--register"), args.Contains("--headless"), args.Contains("--print-env"), args.Contains("--forget"));
+            file.GetValueOrDefault("CLIENT_URL"),
+            args.Contains("--register"), args.Contains("--headless"), args.Contains("--print-env"), args.Contains("--forget"),
+            args.Contains("--no-update"), args.Contains("--update"));
     }
 
     /// <summary>KEY value lines from fs13-login.txt beside the program, so a packaged download needs no typing.</summary>
@@ -248,15 +302,21 @@ static class TokenCache {
 }
 
 static class ClientLocator {
-    /// <summary>OpenDreamClient beside this program (a packaged download), or in an engine checkout next to the game repo (development).</summary>
+    /// <summary>The client folder of a packaged download: "client" beside this program.</summary>
+    public static string PackagedClientDir => Path.Combine(AppContext.BaseDirectory, "client");
+
+    /// <summary>OpenDreamClient in the packaged client folder beside this program, or in an engine checkout next to the game repo (development).</summary>
     public static string? Find() {
         var here = AppContext.BaseDirectory;
         var candidates = new List<string> {
+            Path.Combine(PackagedClientDir, "OpenDreamClient.exe"),
+            Path.Combine(PackagedClientDir, "OpenDreamClient"),
+            Path.Combine(PackagedClientDir, "OpenDreamClient.dll"),
+            Path.Combine(PackagedClientDir, "Robust.Client.exe"),
+            Path.Combine(PackagedClientDir, "Robust.Client"),
             Path.Combine(here, "OpenDreamClient.exe"),
             Path.Combine(here, "OpenDreamClient"),
             Path.Combine(here, "OpenDreamClient.dll"),
-            Path.Combine(here, "OpenDreamClient", "OpenDreamClient.exe"),
-            Path.Combine(here, "OpenDreamClient", "OpenDreamClient"),
         };
         var env = Environment.GetEnvironmentVariable("OPENDREAM_BIN_DIR");
         if (!string.IsNullOrEmpty(env))
@@ -266,6 +326,14 @@ static class ClientLocator {
         candidates.Add(Path.Combine(repoRoot, "engine", "bin", "Content.Client", "OpenDreamClient.dll"));
         candidates.Add(Path.Combine(repoRoot, "..", "Frontier-Station-13-OpenDream", "bin", "Content.Client", "OpenDreamClient.dll"));
         return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>client-version.txt beside the client, written by export-opendream (the engine fork commit it was built from).</summary>
+    public static string? InstalledVersion(string? client) {
+        if (client is null)
+            return null;
+        var marker = Path.Combine(Path.GetDirectoryName(client)!, "client-version.txt");
+        return File.Exists(marker) ? File.ReadAllText(marker).Trim() : null;
     }
 
     public static ProcessStartInfo StartInfo(string client, List<string> clientArgs) {
@@ -278,11 +346,66 @@ static class ClientLocator {
         }
         foreach (var arg in clientArgs)
             start.ArgumentList.Add(arg);
-        // A development build lives in <engine>/bin/Content.Client and must run from <engine>, where Resources/ is.
+        // A development build lives in <engine>/bin/Content.Client and runs from <engine>; a packaged
+        // client runs from its own folder in self-contained mode (resources and user data beside it).
         var dir = Path.GetDirectoryName(client)!;
-        start.WorkingDirectory = dir.EndsWith(Path.Combine("bin", "Content.Client"), StringComparison.OrdinalIgnoreCase)
-            ? Path.GetFullPath(Path.Combine(dir, "..", ".."))
-            : dir;
+        if (dir.EndsWith(Path.Combine("bin", "Content.Client"), StringComparison.OrdinalIgnoreCase)) {
+            start.WorkingDirectory = Path.GetFullPath(Path.Combine(dir, "..", ".."));
+        } else {
+            start.WorkingDirectory = dir;
+            start.ArgumentList.Add("--self-contained");
+        }
         return start;
+    }
+}
+
+/// <summary>Replaces the packaged client folder with the zip the server was built for.</summary>
+static class ClientUpdater {
+    public static async Task<string?> Install(HttpClient http, string url, string version) {
+        var target = ClientLocator.PackagedClientDir;
+        var staging = target + ".new";
+        var previous = target + ".old";
+        var zip = Path.Combine(Path.GetTempPath(), $"fs13-client-{Guid.NewGuid():N}.zip");
+        try {
+            using (var download = new HttpClient { Timeout = TimeSpan.FromMinutes(10) }) {
+                using var response = await download.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+                response.EnsureSuccessStatusCode();
+                await using var file = File.Create(zip);
+                await response.Content.CopyToAsync(file);
+            }
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, true);
+            ZipFile.ExtractToDirectory(zip, staging);
+            // The zip holds either the client files directly or a single top folder (client/) around them.
+            var root = staging;
+            var entries = Directory.GetFileSystemEntries(staging);
+            if (entries.Length == 1 && Directory.Exists(entries[0]))
+                root = entries[0];
+            var exe = new[] { "OpenDreamClient.exe", "OpenDreamClient", "OpenDreamClient.dll", "Robust.Client.exe", "Robust.Client" }.Select(n => Path.Combine(root, n)).FirstOrDefault(File.Exists);
+            if (exe is null) {
+                Console.Error.WriteLine("The downloaded zip has no OpenDreamClient in it.");
+                return null;
+            }
+            if (!File.Exists(Path.Combine(root, "client-version.txt")))
+                File.WriteAllText(Path.Combine(root, "client-version.txt"), version);
+
+            if (Directory.Exists(previous))
+                Directory.Delete(previous, true);
+            if (Directory.Exists(target))
+                Directory.Move(target, previous);
+            Directory.Move(root, target);
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, true);
+            if (Directory.Exists(previous))
+                Directory.Delete(previous, true);
+            Console.WriteLine($"Client updated to {File.ReadAllText(Path.Combine(target, "client-version.txt")).Trim()}.");
+            return Path.Combine(target, Path.GetFileName(exe));
+        } catch (Exception e) {
+            Console.Error.WriteLine($"Client update failed: {e.Message}");
+            return null;
+        } finally {
+            if (File.Exists(zip))
+                File.Delete(zip);
+        }
     }
 }

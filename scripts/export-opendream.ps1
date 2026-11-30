@@ -33,14 +33,28 @@
     by their config\example\ versions where one exists and dropped otherwise,
     so the host fills in its own. config.txt is copied as-is (review it).
 
-    With -Client a second folder is made for players who do not use the SS14
-    launcher:
+    With -Client a player download is made for people who do not use the SS14
+    launcher (the game's icons, sounds and interface are streamed by the server
+    at connect, so this is the engine client only, which changes rarely):
 
-      <Output>\client\OpenDreamClient\     the engine client (OpenDreamPackageTool --client)
-                                           plus FS13.Login (tools\auth), the sign-in tool
-                                           that starts it against your account service,
-                                           and fs13-login.txt pre-filled with the service
-                                           address from config\authconfig.txt (PUBLIC_URL)
+      <Output>\client\                      the folder a player unzips and keeps
+        FS13.Login.exe (+ .dll, .json)      the sign-in tool (tools\auth\FS13.Login)
+        fs13-login.txt                      AUTH = your account service (PUBLIC_URL of
+                                            config\authconfig.txt), SERVER = -GameServer,
+                                            CLIENT_URL = -ClientUrl (where updates come from)
+        README.txt                          what to do, in player words
+        client\                             the engine client laid out as in a source checkout:
+          bin\Content.Client\               OpenDreamClient.exe and the engine
+          Resources\, RobustToolbox\Resources\  the engine's own resources
+          client-version.txt                "fs13-<engine commit>", compared with the
+                                            server's build.fork_id by FS13.Login
+      <Output>\fs13-client-<rid>.zip        the whole folder above: the first download
+      <Output>\fs13-client-update-<rid>.zip client\ only: what CLIENT_URL should serve;
+                                            FS13.Login swaps it in when the server reports a
+                                            newer build
+
+    The server package's start scripts pass --cvar build.fork_id=fs13-<engine commit>
+    for the same engine checkout, which is what makes that comparison work.
 
 .PARAMETER Output
     Package folder. Default: exports\opendream-<yyyyMMdd-HHmm> under the repo
@@ -57,14 +71,22 @@
 .PARAMETER Client
     Also build the player download described above.
 
+.PARAMETER ClientPlatform
+    Runtime of the player download: win-x64 (default) or linux-x64.
+
 .PARAMETER GameServer
     host:port written into the client package's fs13-login.txt as the default
     server, so players only type their password. Optional.
 
+.PARAMETER ClientUrl
+    Where you will host fs13-client-update-<rid>.zip (for example a GitHub
+    release asset URL). Written into fs13-login.txt as CLIENT_URL; without it
+    FS13.Login never updates the client on its own. Optional.
+
 .EXAMPLE
     .\export-opendream.ps1
     .\export-opendream.ps1 -Platform linux-x64 -Output D:\deploy\fs13-od
-    .\export-opendream.ps1 -Client -GameServer play.example.org:1212
+    .\export-opendream.ps1 -Client -GameServer play.example.org:1212 -ClientUrl https://github.com/you/Frontier-Station-13/releases/latest/download/fs13-client-update-win-x64.zip
 #>
 param(
     [string]$Output = '',
@@ -72,7 +94,10 @@ param(
     [string]$Platform = 'win-x64',
     [switch]$SkipEngine,
     [switch]$Client,
-    [string]$GameServer = ''
+    [ValidateSet('win-x64', 'linux-x64')]
+    [string]$ClientPlatform = 'win-x64',
+    [string]$GameServer = '',
+    [string]$ClientUrl = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -137,6 +162,14 @@ if (-not $SkipEngine) {
 }
 $serverDir = Join-Path $engineOut "OpenDreamServer_$Platform"
 if (-not (Test-Path $serverDir)) { throw "Engine package not found at $serverDir" }
+# The engine commit this package was built from: the server advertises it (build.fork_id) and
+# the client package carries it (client-version.txt), so FS13.Login can tell when they differ.
+$engineStamp = 'unknown'
+$engineForStamp = Find-EngineSource
+if ($engineForStamp) {
+    $sha = (git -C $engineForStamp rev-parse --short HEAD 2>$null)
+    if ($sha) { $engineStamp = $sha.Trim() }
+}
 
 # ---- 2. compile the game ----
 Write-Host '>>> Compiling the game for OpenDream'
@@ -182,19 +215,53 @@ if ($Client) {
     if (-not $engineSrc) {
         throw 'Engine sources not found for the client package (need OpenDreamPackageTool + RobustToolbox). Run: git submodule update --init --recursive, or set OPENDREAM_ENGINE_DIR.'
     }
-    $clientOut = Join-Path $Output 'client'
-    Write-Host ">>> Packaging the engine client from $engineSrc"
+    $clientOut  = Join-Path $Output 'client'          # the folder a player keeps
+    $clientTree = Join-Path $clientOut 'client'       # the engine client inside it (what updates replace)
+    if (Test-Path $clientOut) { Remove-Item -Recurse -Force $clientOut }
+    New-Item -ItemType Directory -Force -Path $clientTree | Out-Null
+
+    # Same recipe as the engine's own package tool: a FULL_RELEASE build mounts Resources\ next
+    # to the executable and loads the content assemblies from Resources\Assemblies\, so the
+    # folder is self-describing and runs from anywhere.
+    Write-Host ">>> Publishing the engine client ($ClientPlatform, FULL_RELEASE) from $engineSrc"
     Push-Location $engineSrc
     try {
-        & $dotnet run --project OpenDreamPackageTool -c Release -- --client --configuration Release --output $clientOut
-        if ($LASTEXITCODE -ne 0) { throw "OpenDreamPackageTool --client failed ($LASTEXITCODE)" }
+        & $dotnet publish OpenDreamClient/OpenDreamClient.csproj -c Release -r $ClientPlatform --self-contained false /p:FullRelease=True -o $clientTree -nodeReuse:false
+        if ($LASTEXITCODE -ne 0) { throw "dotnet publish OpenDreamClient failed ($LASTEXITCODE)" }
+        # Resources\ = the engine's own (RobustToolbox\Resources) plus OpenDream's, merged, as the engine expects.
+        foreach ($resourceDir in @('RobustToolbox\Resources', 'Resources')) {
+            & robocopy $resourceDir (Join-Path $clientTree 'Resources') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+            if ($LASTEXITCODE -ge 8) { throw "robocopy of $resourceDir failed ($LASTEXITCODE)" }
+        }
+        New-Item -ItemType Directory -Force -Path (Join-Path $clientTree 'Resources\Assemblies') | Out-Null
+        foreach ($assembly in @('OpenDreamClient', 'OpenDreamShared')) {
+            foreach ($ext in @('dll', 'pdb')) {
+                $src = Join-Path $clientTree "$assembly.$ext"
+                if (Test-Path $src) { Copy-Item $src (Join-Path $clientTree "Resources\Assemblies\$assembly.$ext") -Force }
+            }
+        }
+        # A runtime-specific publish flattens the native files but drops the embedded browser's
+        # cef_resources directory, which the client refuses to start without. Take it from the
+        # client build output, else from the NuGet cache the publish just restored into.
+        $cefCandidates = @((Join-Path $PWD "bin\Content.Client\runtimes\$ClientPlatform\native\cef_resources"))
+        foreach ($cache in @($env:NUGET_PACKAGES, (Join-Path $HOME '.nuget\packages'))) {
+            if ($cache -and (Test-Path $cache)) {
+                $cefCandidates += Get-ChildItem -Path $cache -Directory -Filter 'robust.natives.cef*' -ErrorAction SilentlyContinue |
+                    ForEach-Object { Get-ChildItem -Path $_.FullName -Recurse -Directory -Filter 'cef_resources' -ErrorAction SilentlyContinue } |
+                    Where-Object { $_.FullName -like "*$ClientPlatform*" } | ForEach-Object { $_.FullName }
+            }
+        }
+        $cefResources = $cefCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+        if (-not $cefResources) { throw "cef_resources not found for $ClientPlatform (build the client once: dotnet build OpenDreamClient/OpenDreamClient.csproj -c Release)" }
+        & robocopy $cefResources (Join-Path $clientTree 'cef_resources') /E /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "robocopy of cef_resources failed ($LASTEXITCODE)" }
+        $engineSha = (git rev-parse --short HEAD).Trim()
     }
     finally { Pop-Location }
-    $clientDir = Join-Path $clientOut 'OpenDreamClient'
-    if (-not (Test-Path $clientDir)) { throw "Client package not found at $clientDir" }
+    "fs13-$engineSha" | Set-Content -Path (Join-Path $clientTree 'client-version.txt') -Encoding ASCII
 
-    Write-Host '>>> Adding FS13.Login (tools\auth) beside the client'
-    & $dotnet publish (Join-Path $RepoRoot 'tools\auth\FS13.Login\FS13.Login.csproj') -c Release -o $clientDir -nodeReuse:false
+    Write-Host '>>> Adding FS13.Login (tools\auth) beside the client folder'
+    & $dotnet publish (Join-Path $RepoRoot 'tools\auth\FS13.Login\FS13.Login.csproj') -c Release -r $ClientPlatform --self-contained false -o $clientOut -nodeReuse:false
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish FS13.Login failed' }
 
     # The service address players sign in against: PUBLIC_URL of this checkout's authconfig.txt.
@@ -208,23 +275,34 @@ if ($Client) {
     $loginDefaults = @("# FS13.Login reads these when no --auth / --server is given.")
     if ($authUrl)    { $loginDefaults += "AUTH $authUrl" } else { $loginDefaults += '#AUTH https://auth.example.org/' }
     if ($GameServer) { $loginDefaults += "SERVER $GameServer" } else { $loginDefaults += '#SERVER play.example.org:1212' }
-    $loginDefaults | Set-Content -Path (Join-Path $clientDir 'fs13-login.txt') -Encoding ASCII
+    if ($ClientUrl)  { $loginDefaults += "CLIENT_URL $ClientUrl" } else { $loginDefaults += "#CLIENT_URL https://example.org/fs13-client-update-$ClientPlatform.zip" }
+    $loginDefaults | Set-Content -Path (Join-Path $clientOut 'fs13-login.txt') -Encoding ASCII
 
     @"
-Frontier Station 13 -- player download (no launcher needed), built $(Get-Date -Format 'yyyy-MM-dd HH:mm')
+Frontier Station 13 -- player download (no launcher needed), built $(Get-Date -Format 'yyyy-MM-dd HH:mm'), client build fs13-$engineSha
 
   1. Install the .NET $((Get-Content (Join-Path $RepoRoot 'dependencies.sh') | Where-Object { $_ -match 'DOTNET_SDK_VERSION=(\d+)' } | ForEach-Object { $Matches[1] } | Select-Object -First 1)) runtime (free, from Microsoft) if you do not have it.
   2. Run FS13.Login (FS13.Login.exe on Windows, "dotnet FS13.Login.dll" elsewhere).
-     First time: FS13.Login --register   to create your account.
+     First time: FS13.Login --register   to create your account (or sign in with a
+     Space Station 14 account: FS13.Login --ss14).
      It asks for the account server and game server unless fs13-login.txt
-     already names them, signs you in, and starts OpenDreamClient on the server.
+     already names them, signs you in, and starts the game client on the server.
   3. Your username is your in-game ckey. Keep your password to yourself; the
-     server never sees it, only the account service does.
+     game server never sees it, only the account service does.
+
+Updates: the game itself (icons, sounds, interface) comes from the server every
+time you connect, so there is nothing to patch for game updates. When the server
+has moved to a newer client build, FS13.Login fetches it from the address in
+fs13-login.txt (CLIENT_URL) and swaps the client\ folder before starting.
 
 The Space Station 14 launcher works too: set the environment variable
-SS14_LAUNCHER_OVERRIDE_AUTH_URL to the account server address, then add the
-game server under direct connect.
+SS14_LAUNCHER_OVERRIDE_AUTH_URL to the account server address (or just use your
+SS14 account), then add the game server under direct connect.
 "@ | Set-Content -Path (Join-Path $clientOut 'README.txt') -Encoding ASCII
+
+    Write-Host '>>> Zipping the player download and the update package'
+    Compress-Archive -Path (Join-Path $clientOut '*') -DestinationPath (Join-Path $Output "fs13-client-$ClientPlatform.zip") -Force
+    Compress-Archive -Path (Join-Path $clientTree '*') -DestinationPath (Join-Path $Output "fs13-client-update-$ClientPlatform.zip") -Force
 }
 
 # ---- 4. start scripts + README ----
@@ -242,8 +320,10 @@ $exe = if ($Platform -eq 'win-x64') { 'Robust.Server.exe' } else { 'Robust.Serve
 set AUTH_SERVER=
 set AUTH_ARGS=
 if not "%AUTH_SERVER%"=="" set AUTH_ARGS=--cvar auth.server=%AUTH_SERVER%
+:: build.fork_id names the client build this server belongs to; FS13.Login compares it
+:: with the player's client\client-version.txt and updates the client when they differ.
 cd /d "%~dp0engine\OpenDreamServer_$Platform"
-$exe --cvar opendream.json_path="%~dp0game\aurorastation.json" %AUTH_ARGS% %*
+$exe --cvar opendream.json_path="%~dp0game\aurorastation.json" --cvar build.fork_id=fs13-$engineStamp %AUTH_ARGS% %*
 "@ | Set-Content -Path (Join-Path $Output 'start-server.bat') -Encoding ASCII
 
 @"
@@ -259,10 +339,12 @@ $exe --cvar opendream.json_path="%~dp0game\aurorastation.json" %AUTH_ARGS% %*
 AUTH_SERVER="`${AUTH_SERVER:-}"
 AUTH_ARGS=()
 [ -n "`$AUTH_SERVER" ] && AUTH_ARGS=(--cvar "auth.server=`$AUTH_SERVER")
+# build.fork_id names the client build this server belongs to; FS13.Login compares it
+# with the player's client/client-version.txt and updates the client when they differ.
 HERE="`$(cd "`$(dirname "`${BASH_SOURCE[0]}")" && pwd)"
 cd "`$HERE/engine/OpenDreamServer_$Platform"
 chmod +x ./$exe 2>/dev/null
-./$exe --cvar opendream.json_path="`$HERE/game/aurorastation.json" "`${AUTH_ARGS[@]}" "`$@"
+./$exe --cvar opendream.json_path="`$HERE/game/aurorastation.json" --cvar build.fork_id=fs13-$engineStamp "`${AUTH_ARGS[@]}" "`$@"
 "@ -replace "`r`n", "`n" | Set-Content -Path (Join-Path $Output 'start-server.sh') -Encoding ASCII -NoNewline
 
 @"

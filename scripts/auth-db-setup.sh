@@ -4,8 +4,10 @@
 #
 #   ./auth-db-setup.sh [--database fs13_auth] [--user fs13_auth] [--password <pw>] [--container aurora-db]
 #
-# Creates the schema and a user with rights on it only, through the container's
-# root login from docker-compose.yml, and prints the authconfig.txt lines to use.
+# Optional: "STORE mariadb" with no DB_* lines already uses the game's own
+# database from config/dbconfig.txt. This creates a schema of its own instead,
+# plus a user with rights on it only, through the container's root login from
+# docker-compose.yml, and prints the DB_* lines to add to authconfig.txt.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"

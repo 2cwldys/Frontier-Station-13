@@ -21,8 +21,10 @@
 
 .PARAMETER AuthServer
     Address of the account service that verifies players (Robust cvar
-    auth.server), e.g. http://127.0.0.1:5580/ for a local scripts\auth-server.ps1.
-    Default: the engine's default, Space Station 14's public auth server.
+    auth.server). "own" = our service's PUBLIC_URL from config\authconfig.txt
+    (scripts\auth-server.ps1). Default: the engine's default, Space Station
+    14's public auth server. With our service's UPSTREAM_SS14 on, "own" still
+    lets SS14-launcher players in.
 
 .PARAMETER NoLocalBypass
     Make connections from this machine go through the account check too
@@ -92,11 +94,27 @@ if (-not (Test-Path $json)) {
 $engineRoot = Split-Path $engineBin -Parent
 $serverArgs = @((Join-Path $engineBin 'Content.Server\OpenDreamServer.dll'), '--cvar', "opendream.json_path=$json")
 if ($Port -gt 0) { $serverArgs += @('--cvar', "net.port=$Port") }
+if ($AuthServer -eq 'own') {
+    # Our account service: its PUBLIC_URL from config\authconfig.txt.
+    $AuthServer = ''
+    foreach ($line in Get-Content (Join-Path $RepoRoot 'config\authconfig.txt')) {
+        if ($line -match '^\s*PUBLIC_URL\s+(\S+)') { $AuthServer = $Matches[1] }
+    }
+    if (-not $AuthServer) {
+        Write-Host 'ERROR: -AuthServer own needs a PUBLIC_URL line in config\authconfig.txt'
+        exit 2
+    }
+}
 if ($AuthServer) {
     if (-not $AuthServer.EndsWith('/')) { $AuthServer += '/' }
     $serverArgs += @('--cvar', "auth.server=$AuthServer")
 }
 if ($NoLocalBypass) { $serverArgs += @('--cvar', 'auth.allowlocal=false') }
+# Advertise which engine build this server belongs to (status endpoint, build.fork_id):
+# FS13.Login compares it with the client folder it has and fetches a newer one.
+$engineRoot = Split-Path $engineBin -Parent
+$engineSha = (git -C $engineRoot rev-parse --short HEAD 2>$null)
+if ($engineSha) { $serverArgs += @('--cvar', "build.fork_id=fs13-$engineSha") }
 if ($ServerArgs) { $serverArgs += $ServerArgs }
 
 Write-Host ">>> cd $engineRoot"

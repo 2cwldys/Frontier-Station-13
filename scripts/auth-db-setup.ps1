@@ -4,12 +4,13 @@
     game's own Docker database container (aurora-db).
 
 .DESCRIPTION
-    The account service runs on SQLite out of the box (config\authconfig.txt:
-    STORE sqlite ...). To keep the accounts in the same MariaDB as the game
-    instead (one server, one backup routine), run this once: it creates the
-    schema and a user with rights on that schema only, through the container's
-    root login taken from docker-compose.yml, and prints the authconfig.txt
-    lines to switch to. It never touches the game's own schema.
+    Optional. The account service runs on SQLite out of the box, and "STORE
+    mariadb" with no DB_* lines puts its two tables straight into the game's
+    own database (config\dbconfig.txt), which needs no setup at all. Run this
+    only if you want the accounts in a schema of their own: it creates that
+    schema and a user with rights on it only, through the container's root
+    login taken from docker-compose.yml, and prints the DB_* lines to add to
+    authconfig.txt. It never touches the game's own schema.
 
 .PARAMETER Database
     Schema name. Default fs13_auth.

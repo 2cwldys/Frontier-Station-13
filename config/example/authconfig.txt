@@ -8,13 +8,20 @@
 LISTEN http://0.0.0.0:5580
 
 # The address players and game servers use to reach it. The game server
-# gets it as --cvar auth.server=<this> (scripts/run-opendream.ps1 -AuthServer),
+# gets it as --cvar auth.server=<this> (scripts/run-opendream.ps1 -AuthServer own),
 # players give it to FS13.Login. Trailing slash required.
 PUBLIC_URL http://127.0.0.1:5580/
 
-# Account store. "sqlite <file>" needs nothing else and is right for a single
-# host; "mariadb" uses the same Docker MariaDB as the game (one more schema,
-# created once by scripts/auth-db-setup.ps1). Paths are relative to the repo root.
+# Account store.
+#   sqlite <file>   needs nothing else; right for a first run or a single host.
+#                   The path is relative to the repo root.
+#   mariadb         the game's own database: with no DB_* lines below, the
+#                   service reads config/dbconfig.txt (the same ADDRESS, PORT,
+#                   DATABASE, LOGIN, PASSWORD the server uses) and keeps its two
+#                   tables, auth_accounts and auth_sessions, beside the game's,
+#                   so one database holds players and their accounts and one
+#                   backup covers both. DB_* lines point it elsewhere instead
+#                   (scripts/auth-db-setup.ps1 can create a separate schema).
 STORE sqlite data/auth/accounts.db
 #STORE mariadb
 #DB_ADDRESS 127.0.0.1
@@ -23,11 +30,24 @@ STORE sqlite data/auth/accounts.db
 #DB_LOGIN fs13_auth
 #DB_PASSWORD change_me
 
-# open:   anyone can create an account (from the launcher's Register tab or
-#         FS13.Login --register). No e-mail, no confirmation.
-# closed: only scripts/auth-admin.ps1 add <name> creates accounts (use this to
-#         hand your existing BYOND players their keys as usernames).
+# Who may create FS13 accounts.
+#   open    anyone, from FS13.Login --register or the SS14 launcher's Register
+#           tab pointed at this service. No e-mail, no confirmation.
+#   closed  only scripts/auth-admin.ps1 add <name> / import-players. Use this
+#           first to give every existing BYOND player an account under their
+#           key (auth-admin import-players), then open.
 REGISTRATION open
+
+# Space Station 14 accounts.
+#   on   players with an SS14 account keep joining through the SS14 launcher:
+#        a join this service does not know is checked against SS14's auth
+#        server, the same question the game server would have asked it. Both
+#        kinds of account on one server, one auth.server setting. A name can
+#        only belong to one of them: registering a name that exists on SS14 is
+#        refused, and an SS14 player whose name is an FS13 account is refused.
+#   off  FS13 accounts only.
+UPSTREAM_SS14 on
+UPSTREAM_SS14_URL https://auth.spacestation14.com/
 
 # How long a login token stays valid. The launcher and FS13.Login refresh it.
 TOKEN_DAYS 30
