@@ -40,6 +40,8 @@ var interactive = !Console.IsInputRedirected && !options.Headless;
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
 
 if (options.Forget) {
+    if (TokenCache.Load() is { } forgotten)
+        await Logout(http, forgotten);
     TokenCache.Delete();
     Console.WriteLine("Saved login dropped.");
     if (args.Length == 1)
@@ -58,6 +60,7 @@ if (cached is not null && interactive && options.Username is null && options.Pas
     Console.Write($"Saved login: {cached.Username} ({kind}). Press Enter to use it, or type F to forget it and sign in with another account: ");
     var choice = Console.ReadLine()?.Trim() ?? "";
     if (choice.Equals("f", StringComparison.OrdinalIgnoreCase)) {
+        await Logout(http, cached);
         TokenCache.Delete();
         cached = null;
         Console.WriteLine("Saved login forgotten.");
@@ -74,16 +77,26 @@ else if (cached is not null && (options.Auth is null || cached.Auth.Equals(WithS
 else if (options.Auth is not null && (options.AuthFromCommandLine || options.Username is not null))
     authUrl = options.Auth;   // --auth or --username on the command line: no questions
 else {
-    Console.WriteLine("Sign in with:");
-    Console.WriteLine("  1) a Frontier Station 13 account");
-    Console.WriteLine("  2) a Space Station 14 account");
-    Console.WriteLine("  3) a new Frontier Station 13 account (create one now)");
-    var choice = Ask("Choice (1/2/3)");
-    if (choice == "2") {
+    // The menu in the order ACCOUNTS in config.ini gives (fs13, ss14 by default); Enter picks the first.
+    var entries = new List<(string Label, string Kind)>();
+    foreach (var kind in options.Accounts)
+        entries.Add(kind == "ss14" ? ("a Space Station 14 account", "ss14") : ("a Frontier Station 13 account", "fs13"));
+    if (options.Accounts.Contains("fs13"))
+        entries.Add(("a new Frontier Station 13 account (create one now)", "new"));
+    var picked = entries[0].Kind;
+    if (entries.Count > 1) {
+        Console.WriteLine("Sign in with:");
+        for (var i = 0; i < entries.Count; i++)
+            Console.WriteLine($"  {i + 1}) {entries[i].Label}");
+        var choice = Ask($"Choice (1-{entries.Count}, Enter = 1)");
+        if (int.TryParse(choice, out var number) && number >= 1 && number <= entries.Count)
+            picked = entries[number - 1].Kind;
+    }
+    if (picked == "ss14") {
         authUrl = options.Ss14Auth;
     } else {
         authUrl = options.Auth ?? Ask("FS13 account server (e.g. https://auth.example.org/)");
-        register = choice == "3";
+        register = picked == "new";
     }
 }
 authUrl = WithSlash(authUrl);
@@ -188,8 +201,9 @@ if (options.PrintEnv || client is null) {
     if (client is null)
         Console.WriteLine("No OpenDreamClient found (the client folder beside this program, an engine checkout, or --client <path>); the login itself worked. To start a client by hand:");
     var setWord = OperatingSystem.IsWindows() ? "set" : "export";
+    // The token signs the player in: these lines go to the screen only, never to fs13-login.log.
     foreach (var (key, value) in env)
-        Console.WriteLine($"{setWord} {key}={value}");
+        RunLog.ScreenOnly($"{setWord} {key}={value}");
     Console.WriteLine($"OpenDreamClient {string.Join(' ', clientArgs)}");
     return client is null ? Fail(2) : 0;
 }
@@ -264,6 +278,15 @@ static async Task<bool?> Ping(HttpClient http, string authUrl, string token) {
     }
 }
 
+/// <summary>Ends the session on the account server too, so a forgotten token stops working anywhere it was copied.</summary>
+static async Task Logout(HttpClient http, Login login) {
+    try {
+        using var response = await http.PostAsJsonAsync(login.Auth + "api/auth/logout", new { token = login.Token });
+    } catch (Exception) {
+        // the account server is unreachable: the token still expires by itself
+    }
+}
+
 static async Task<Login?> Refresh(HttpClient http, string authUrl, Login current) {
     try {
         using var response = await http.PostAsJsonAsync(authUrl + "api/auth/refresh", new { token = current.Token });
@@ -332,7 +355,7 @@ static async Task<bool> Register(HttpClient http, string authUrl, string usernam
 sealed record Login(string Auth, string Username, Guid UserId, string Token, DateTimeOffset ExpireTime);
 
 sealed record Options(string? Auth, bool AuthFromCommandLine, string Ss14Auth, bool Ss14, string? Server, string? Username, string? Password, string? Tfa, string? Client,
-    string? ClientUrl, bool Register, bool Headless, bool PrintEnv, bool Forget, bool NoUpdate, bool ForceUpdate, bool Remember) {
+    string? ClientUrl, bool Register, bool Headless, bool PrintEnv, bool Forget, bool NoUpdate, bool ForceUpdate, bool Remember, string[] Accounts) {
     private const string DefaultSs14Auth = "https://auth.spacestation14.com/";
 
     public static Options Parse(string[] args) {
@@ -349,7 +372,15 @@ sealed record Options(string? Auth, bool AuthFromCommandLine, string Ss14Auth, b
             file.GetValueOrDefault("CLIENT_URL"),
             args.Contains("--register"), args.Contains("--headless"), args.Contains("--print-env"), args.Contains("--forget"),
             args.Contains("--no-update"), args.Contains("--update"),
-            !(file.GetValueOrDefault("REMEMBER") is { } remember && (remember.Equals("no", StringComparison.OrdinalIgnoreCase) || remember.Equals("off", StringComparison.OrdinalIgnoreCase) || remember.Equals("false", StringComparison.OrdinalIgnoreCase) || remember == "0")));
+            !(file.GetValueOrDefault("REMEMBER") is { } remember && (remember.Equals("no", StringComparison.OrdinalIgnoreCase) || remember.Equals("off", StringComparison.OrdinalIgnoreCase) || remember.Equals("false", StringComparison.OrdinalIgnoreCase) || remember == "0")),
+            AccountOrder(file.GetValueOrDefault("ACCOUNTS")));
+    }
+
+    /// <summary>ACCOUNTS: fs13 and ss14 in the order the sign-in menu lists them; anything else is ignored.</summary>
+    private static string[] AccountOrder(string? value) {
+        var order = (value ?? "").ToLowerInvariant().Split([',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(k => k is "fs13" or "ss14").Distinct().ToArray();
+        return order.Length > 0 ? order : ["fs13", "ss14"];
     }
 
     /// <summary>
@@ -734,6 +765,10 @@ static class SystemCheck {
 /// </summary>
 static class RunLog {
     public static string? Path { get; private set; }
+    private static TextWriter? _screen;
+
+    /// <summary>A line for the screen only, kept out of the log file (secrets).</summary>
+    public static void ScreenOnly(string line) => (_screen ?? Console.Out).WriteLine(line);
 
     public static void Start() {
         foreach (var dir in new[] { AppContext.BaseDirectory, System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "FS13") }) {
@@ -742,6 +777,7 @@ static class RunLog {
                 var path = System.IO.Path.Combine(dir, "fs13-login.log");
                 var file = new StreamWriter(path, append: false) { AutoFlush = true };
                 file.WriteLine($"FS13.Login {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+                _screen = Console.Out;
                 Console.SetOut(new Tee(Console.Out, file));
                 Console.SetError(new Tee(Console.Error, file));
                 Path = path;
