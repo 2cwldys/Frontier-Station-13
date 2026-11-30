@@ -17,8 +17,9 @@ PUBLIC_URL http://127.0.0.1:5580/
 #                   The path is relative to the repo root.
 #   mariadb         the game's own database: with no DB_* lines below, the
 #                   service reads config/dbconfig.txt (the same ADDRESS, PORT,
-#                   DATABASE, LOGIN, PASSWORD the server uses) and keeps its two
-#                   tables, auth_accounts and auth_sessions, beside the game's,
+#                   DATABASE, LOGIN, PASSWORD the server uses) and keeps its
+#                   tables, auth_accounts, auth_sessions and auth_ss14_claims,
+#                   beside the game's,
 #                   so one database holds players and their accounts and one
 #                   backup covers both. For a schema of its own, point DB_CONFIG
 #                   at a dbconfig.txt-style file that git ignores

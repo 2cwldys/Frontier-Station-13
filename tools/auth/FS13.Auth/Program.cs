@@ -1,7 +1,7 @@
 // FS13 account service: the server side of Robust Toolbox's authentication protocol, so an
 // OpenDream (or any Robust) server whose auth.server points here verifies players against
 // this database. One process, one file. The accounts live in SQLite or in the game's own
-// MariaDB (the one config/dbconfig.txt names, tables auth_accounts and auth_sessions).
+// MariaDB (the one config/dbconfig.txt names, tables auth_accounts, auth_sessions and auth_ss14_claims).
 //
 // With UPSTREAM_SS14 on, players with Space Station 14 accounts keep joining through the
 // SS14 launcher: a join the service does not know is looked up on Space Station 14's auth
@@ -67,7 +67,7 @@ var app = builder.Build();
 var log = app.Logger;
 var joins = new PendingJoins();
 var limiter = new RateLimiter(config.RateLimit, TimeSpan.FromMinutes(10));
-var upstream = new Upstream(config, log);
+var upstream = new Upstream(config, log, store);
 
 app.MapGet("/", () => Results.Text("FS13 account service"));
 
@@ -211,7 +211,7 @@ app.MapGet("/api/session/hasJoined", async (string? hash, Guid? userId) => {
             log.LogWarning("Refused Space Station 14 account {Name}: the FS13 account {Fs13} has its ckey (NAME_CLASH fs13)", answer.UserData.UserName, clash.Username);
             return Results.Json(new HasJoinedResponse(false, null, null));
         }
-        upstream.Owns(clash.Username);
+        upstream.Owns(clash.Username, answer.UserData.UserName);
         log.LogWarning("Space Station 14 account {Name} has the ckey of the FS13 account {Fs13}: the SS14 player joins, the FS13 account is refused (NAME_CLASH ss14)",
             answer.UserData.UserName, clash.Username);
     }
@@ -400,25 +400,25 @@ sealed class RateLimiter(int limit, TimeSpan window) {
 }
 
 /// <summary>Space Station 14's auth server, asked about accounts that are not ours.</summary>
-sealed class Upstream(AuthConfig cfg, ILogger log) {
+sealed class Upstream(AuthConfig cfg, ILogger log, AccountStore store) {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     public bool Enabled => cfg.UpstreamSs14;
 
     private readonly ConcurrentDictionary<string, (bool Exists, DateTime When)> _names = new();
-    private readonly ConcurrentDictionary<string, bool> _owned = new();
 
     /// <summary>
     /// NAME_CLASH ss14: true when a Space Station 14 account has this FS13 account's name, or an SS14 player
-    /// with its ckey has joined, so the FS13 account is refused. SS14's answer is kept for an hour. When SS14
-    /// cannot be asked and nothing is known, false: an outage does not lock FS13 players out.
+    /// with its ckey has joined (a claim kept in the store, so it outlasts a restart), so the FS13 account is
+    /// refused. SS14's answer about the name is kept for an hour. When SS14 cannot be asked and nothing is
+    /// known, false: an outage does not lock FS13 players out.
     /// </summary>
     public async Task<bool> OwnsName(string name) {
         if (!Enabled || !cfg.Ss14WinsNameClash)
             return false;
         var key = name.ToLowerInvariant();
-        if (_owned.ContainsKey(key))
+        if (store.HasSs14Claim(name))
             return true;
         if (_names.TryGetValue(key, out var known) && DateTime.UtcNow - known.When < TimeSpan.FromHours(1))
             return known.Exists;
@@ -430,7 +430,7 @@ sealed class Upstream(AuthConfig cfg, ILogger log) {
     }
 
     /// <summary>An SS14 player joined with this FS13 account's ckey: the FS13 account is refused from now on.</summary>
-    public void Owns(string fs13Name) => _owned[fs13Name.ToLowerInvariant()] = true;
+    public void Owns(string fs13Name, string ss14Name) => store.RecordSs14Claim(fs13Name, ss14Name);
 
     public async Task<HasJoinedResponse?> HasJoined(string hashUrl, Guid userId) {
         try {
@@ -643,6 +643,7 @@ sealed class AccountStore(AuthConfig cfg) {
             "CREATE TABLE IF NOT EXISTS auth_accounts (user_id CHAR(36) NOT NULL PRIMARY KEY, username VARCHAR(32) NOT NULL, username_lower VARCHAR(32) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, created_utc VARCHAR(40) NOT NULL, locked INT NOT NULL DEFAULT 0, email VARCHAR(255) NULL)",
             "CREATE TABLE IF NOT EXISTS auth_sessions (token_hash CHAR(64) NOT NULL PRIMARY KEY, user_id CHAR(36) NOT NULL, expires_utc VARCHAR(40) NOT NULL, created_utc VARCHAR(40) NOT NULL)",
             "CREATE INDEX IF NOT EXISTS auth_sessions_user ON auth_sessions (user_id)",
+            "CREATE TABLE IF NOT EXISTS auth_ss14_claims (username_lower VARCHAR(32) NOT NULL PRIMARY KEY, ss14_name VARCHAR(32) NOT NULL, claimed_utc VARCHAR(40) NOT NULL)",
         })
             Command(c, sql).ExecuteNonQuery();
     }
@@ -655,6 +656,19 @@ sealed class AccountStore(AuthConfig cfg) {
     public Account? FindByName(string name) => FindWhere("username_lower = @v", name.ToLowerInvariant());
     public Account? FindByCkey(string name) => FindWhere("REPLACE(username_lower, '_', '') = @v", Accounts.Ckey(name));
     public Account? FindById(Guid id) => FindWhere("user_id = @v", id.ToString());
+
+    /// <summary>NAME_CLASH ss14: an SS14 player joined with this FS13 account's ckey, so the account stays refused.</summary>
+    public void RecordSs14Claim(string fs13Name, string ss14Name) {
+        using var c = Open();
+        Command(c, "REPLACE INTO auth_ss14_claims (username_lower, ss14_name, claimed_utc) VALUES (@lower, @ss14, @at)",
+            ("@lower", fs13Name.ToLowerInvariant()), ("@ss14", ss14Name), ("@at", DateTimeOffset.UtcNow.ToString("O"))).ExecuteNonQuery();
+    }
+
+    public bool HasSs14Claim(string fs13Name) {
+        using var c = Open();
+        return Convert.ToInt64(Command(c, "SELECT COUNT(*) FROM auth_ss14_claims WHERE username_lower = @lower",
+            ("@lower", fs13Name.ToLowerInvariant())).ExecuteScalar()) > 0;
+    }
 
     private Account? FindWhere(string where, string value) {
         using var c = Open();

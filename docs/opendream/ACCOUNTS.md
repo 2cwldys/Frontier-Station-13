@@ -126,12 +126,14 @@ also a Space Station 14 name loses it to that SS14 player under `ss14`; set
 | `STORE` | Where | Backups |
 | --- | --- | --- |
 | `sqlite data/auth/accounts.db` (default) | that file | copy the file |
-| `mariadb` | the game's own database from `config\dbconfig.txt`, tables `auth_accounts` and `auth_sessions` | your usual database backups cover them |
+| `mariadb` | the game's own database from `config\dbconfig.txt`, tables `auth_accounts`, `auth_sessions` and `auth_ss14_claims` | your usual database backups cover them |
 | `mariadb` with `DB_CONFIG config/auth_dbconfig.txt` | a separate schema: `scripts\opendream\auth-db-setup.bat` creates it and that file | back up that schema |
 
 What is stored: username, account id, a PBKDF2-SHA256 password hash (600,000
-rounds, random salt), creation time, the locked flag, and for each sign-in only
-the SHA-256 of its token with its expiry. Never a password or a token itself.
+rounds, random salt), creation time, the locked flag, for each sign-in only
+the SHA-256 of its token with its expiry, and the accounts a Space Station 14
+player has taken over by ckey under `NAME_CLASH ss14`. Never a password or a
+token itself.
 `config\authconfig.txt` holds no password; credentials, the account store and
 the import sheets live only in gitignored files.
 

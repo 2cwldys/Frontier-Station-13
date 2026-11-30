@@ -34,7 +34,7 @@ documents every setting; the three that matter:
 | Line | Choice |
 | --- | --- |
 | `STORE sqlite data/auth/accounts.db` | a file, nothing to set up |
-| `STORE mariadb` | **the game's own database**: the service reads `config\dbconfig.txt` and keeps `auth_accounts` and `auth_sessions` beside the persistence tables, one database, one backup. `DB_*` lines point it at a separate schema instead (`scripts\opendream\auth-db-setup.ps1` creates one). |
+| `STORE mariadb` | **the game's own database**: the service reads `config\dbconfig.txt` and keeps `auth_accounts`, `auth_sessions` and `auth_ss14_claims` beside the persistence tables, one database, one backup. `DB_*` lines point it at a separate schema instead (`scripts\opendream\auth-db-setup.ps1` creates one). |
 | `UPSTREAM_SS14 on` | **both kinds of account at once.** A join this service does not know is checked against Space Station 14's auth server, the question the game server would otherwise have asked it directly. SS14 players keep using the SS14 launcher, FS13 players use `FS13.Login` or the launcher with `SS14_LAUNCHER_OVERRIDE_AUTH_URL`. `off` = FS13 accounts only. |
 
 The player download carries its own .NET runtime. The development builds in
