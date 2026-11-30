@@ -251,6 +251,10 @@ if ($Client) {
     try {
         & $dotnet publish OpenDreamClient/OpenDreamClient.csproj -c Release -r $ClientPlatform --self-contained false /p:FullRelease=True -o $clientTree -nodeReuse:false
         if ($LASTEXITCODE -ne 0) { throw "dotnet publish OpenDreamClient failed ($LASTEXITCODE)" }
+        # The runtime-specific publish also leaves bin\Content.Client\<rid>\; a source-tree client mounts
+        # bin\Content.Client recursively and then finds the content assemblies twice and refuses to start.
+        $leftover = Join-Path $PWD "bin\Content.Client\$ClientPlatform"
+        if (Test-Path $leftover) { Remove-Item -Recurse -Force $leftover }
         # Resources\ = the engine's own (RobustToolbox\Resources) plus OpenDream's, merged, as the engine expects.
         foreach ($resourceDir in @('RobustToolbox\Resources', 'Resources')) {
             & robocopy $resourceDir (Join-Path $clientTree 'Resources') /E /NFL /NDL /NJH /NJS /NP | Out-Null

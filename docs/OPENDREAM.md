@@ -338,7 +338,9 @@ and `main` and `opendream` stay mergeable both ways. The rules:
   inside their map cell (`del(turf)` resets to `world.turf` as on BYOND; the
   source of every boot-time NullReferenceException), null-safe appearance
   reads in `range()`/`orange()`, `jointext()` bounds clamped like BYOND,
-  `turf.contents` assignment, and `call_ext()(arglist(...))`.
+  `turf.contents` assignment, `call_ext()(arglist(...))`, and the client
+  honouring `sight = BLIND` (the lobby mob is blind; without it the map tile
+  under the lobby mob showed through the lobby art).
 * Something where the engine's semantics differ in a way the game must not rely
   on: an `#ifdef OPENDREAM` branch with the reason written next to it. Existing
   example: `/turf/Destroy()` returns `QDEL_HINT_IWILLGC` on OpenDream because
