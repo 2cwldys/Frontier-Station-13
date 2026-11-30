@@ -16,6 +16,10 @@
           a locked account cannot sign in or join; its tokens are dropped.
       auth-admin.ps1 show <username>
       auth-admin.ps1 list
+      auth-admin.ps1 import-players [-DryRun]
+          one account per ckey in the game's ss13_player table (read from the
+          database in config\dbconfig.txt); the generated passwords go to
+          data\auth\import-players-<time>.txt, never to the screen or git.
 
     Builds the tools first if they have never been built (auth-server.ps1 -NoRun).
 
@@ -25,13 +29,14 @@
 #>
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('add', 'passwd', 'lock', 'unlock', 'show', 'list')]
+    [ValidateSet('add', 'passwd', 'lock', 'unlock', 'show', 'list', 'import-players')]
     [string]$Command,
     [Parameter(Position = 1)]
     [string]$Username = '',
     [string]$Password = '',
     [string]$Email = '',
-    [string]$Config = ''
+    [string]$Config = '',
+    [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Continue'
@@ -60,6 +65,7 @@ $cliArgs = @($Command)
 if ($Username) { $cliArgs += $Username }
 if ($Password) { $cliArgs += @('--password', $Password) }
 if ($Email)    { $cliArgs += @('--email', $Email) }
+if ($DryRun)   { $cliArgs += '--dry-run' }
 $cliArgs += @('--config', $Config)
 
 & $dotnet $authDll @cliArgs
