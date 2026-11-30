@@ -81,12 +81,14 @@ Windows paths are shown, every script has a `.sh` twin.
    running BYOND server uses. Afterwards, in that clone, `git submodule sync` so
    `engine\` points at GitHub instead of the local folder. A fresh machine gets
    everything with `git clone --recurse-submodules -b opendream <game repo>`.
-2. **Toolchain**: the .NET SDK pinned in `dependencies.sh` (`DOTNET_SDK_VERSION`),
+2. **Toolchain**: nothing to install for building. Every OpenDream script uses
+   an installed .NET SDK of the version pinned in `dependencies.sh`
+   (`DOTNET_SDK_VERSION`), or downloads that SDK once into `.dotnet\` in this
+   repository (gitignored), and completes the `engine\` submodule itself.
    Docker Desktop for the database (as today), BYOND only while the dual-compile
-   gate is kept. The scripts find an SDK in a sibling `..\dotnet\` folder on their
-   own, but `FS13.Login.exe` and the client are .NET 10 programs that look for a
-   system-wide runtime: install the .NET 10 runtime, or set `DOTNET_ROOT` to the
-   SDK folder and `DOTNET_EXE` to its `dotnet.exe` in the console that runs them.
+   gate is kept. The player download carries its own .NET runtime; only the
+   development builds on this PC (`tools\auth\bin`, `engine\bin`) want the .NET 10
+   runtime installed or `DOTNET_ROOT` set.
 3. **Build**: `scripts\build-opendream.ps1 -BuildEngine` (engine + game, first
    time), later `scripts\build-opendream.ps1`. Before merging anything:
    `scripts\dual-compile.ps1` must say `BYOND: CLEAN` and `OpenDream: CLEAN`.
@@ -117,14 +119,70 @@ Windows paths are shown, every script has a `.sh` twin.
    (built by `auth-server.ps1`; needs the runtime from step 2), after the server
    has printed "Initializations complete". The server log line
    `Approved ... with username <name>` is the proof.
-8. **Package for a host**: `scripts\export-opendream.ps1 -Client -GameServer host:1212 -ClientUrl <where you host the update zip>`.
-   The folder it writes is described under "Exporting"; `start-server.bat` has
-   an `AUTH_SERVER` line to fill in.
+8. **Give players the client**: `scripts\make-client-package.bat` builds
+   `dist\fs13-client-win-x64.zip`; send players that zip. See "Players" below for
+   its options. **Package the server for another machine**:
+   `scripts\export-opendream.bat` builds `dist\fs13-server-win-x64\`, described
+   under "Exporting"; its `start-server.bat` has an `AUTH_SERVER` line to fill in.
 
 Which provider is in use is decided in two places only: `-AuthServer`
 (`own` / a URL / nothing = SS14) on the server command line, and
 `UPSTREAM_SS14 on|off` in `config\authconfig.txt` for whether our service also
 admits SS14 accounts. Everything else follows from those two.
+
+## What gets built and where
+
+Every row is made by a script in `scripts\`, and none of it is tracked by git.
+
+| What | Made by | Lands in | For |
+| --- | --- | --- | --- |
+| .NET SDK | any OpenDream script, once, when no suitable SDK is installed | `.dotnet\` | building only, never shipped |
+| Engine source | any engine-building script, once | `engine\` (submodule) with its `RobustToolbox\` | building only, never shipped |
+| Engine: compiler, server, development client | `scripts\build-opendream.bat -BuildEngine` | `engine\bin\` | running a server from this checkout |
+| Compiled game, OpenDream's `aurorastation.dmb` | `scripts\build-opendream.bat` | `aurorastation.json` beside `aurorastation.dme` | what the server loads |
+| **Player download** | `scripts\make-client-package.bat` | **`dist\fs13-client-win-x64.zip`**, its unzipped folder, `dist\fs13-client-update-win-x64.zip` | **the zip is what you give players** |
+| Server package for another machine | `scripts\export-opendream.bat` | `dist\fs13-server-win-x64\` | copying to a host |
+| Account service and FS13.Login, development builds | `scripts\auth-server.bat` | `tools\auth\bin\` | running the account service here |
+| BYOND build, unchanged | your usual BYOND build | `aurorastation.dmb`, `aurorastation.rsc` | the live BYOND server |
+
+## The account service: starting it, and where its address goes
+
+Start it with `scripts\auth-server.bat` and leave that window open: the service
+runs until the window is closed. Its settings are in `config\authconfig.txt`
+(`config\example\authconfig.txt` explains every line). Accounts are managed with
+`scripts\auth-admin.bat add|passwd|lock|unlock|show|list|import-players`.
+
+There is one address to set: `PUBLIC_URL` in `config\authconfig.txt`, the
+address at which players and the game server reach the service. Everything else
+reads it from there:
+
+| Who needs the address | Where it comes from | What you do |
+| --- | --- | --- |
+| The account service | `LISTEN` (where it listens) and `PUBLIC_URL` (where it is reached), `config\authconfig.txt` | set both once |
+| The game server | `scripts\run-opendream.bat -AuthServer own` reads `PUBLIC_URL`; an exported server reads the `AUTH_SERVER` line of its `start-server.bat` | add `-AuthServer own`, or fill in `AUTH_SERVER` |
+| Players, through FS13.Login | `AUTH` in `fs13-login.txt` inside their download, which `make-client-package` fills in from `PUBLIC_URL` (or `-AuthUrl`) | nothing; build a new package if the address changes |
+| Players with the SS14 launcher | their Space Station 14 account, which the service checks with Space Station 14 when `UPSTREAM_SS14 on` | nothing |
+
+```
+ player's PC                                  your PC or host
+ FS13.Login  --- 1. sign in, password ------> account service  (auth-server, PUBLIC_URL)
+ game client --- 2. connect ----------------> game server      (run-opendream -AuthServer own)
+                                              game server  --- 3. "is this join real?" ---> account service
+```
+
+So FS13.Login needs no configuration of its own: the package you build already
+names the service. A player can still point it elsewhere by editing
+`fs13-login.txt` or with `FS13.Login --auth <address>`, and `FS13.Login --forget`
+drops the saved login.
+
+On one PC, for a test, the defaults work as they are: `PUBLIC_URL` is
+`http://127.0.0.1:5580/`, and the server is started with `-AuthServer own
+-NoLocalBypass`. For players elsewhere the service must be reachable from the
+internet: put it behind an HTTPS reverse proxy (Caddy, nginx, Cloudflare), or
+at least forward TCP port 5580 to this PC, since passwords travel to it. Set
+`PUBLIC_URL` to that public address and build a new client package. The game
+server's own port, 1212 by default, needs forwarding too: UDP for the game, TCP
+for its status page and the launcher's client download.
 
 ## Status and known gaps
 
@@ -238,14 +296,16 @@ longer here than on BYOND.
 ## Exporting: what a host gets, what players get
 
 `scripts\export-opendream.ps1 [-Platform win-x64|linux-x64] [-Output <dir>]`
-builds one deployable folder (default `exports\opendream-<timestamp>`, gitignored):
+builds one deployable folder (default `dist\fs13-server-<platform>`, gitignored;
+each run replaces it). With `-Client` it also builds the player download into the
+same folder.
 
 * `engine\OpenDreamServer_<platform>\` -- the published engine server with the
   matching client bundled as `Content.Client.zip` ("hybrid ACZ"). That bundle is
   what the SS14 launcher downloads from the server when a player connects, so
   **players need nothing but the launcher and the server's address:port**.
-  (A standalone client for people who refuse the launcher is one command in the
-  engine repo: `dotnet run --project OpenDreamPackageTool -- --client --output <dir>`.)
+  Players who do not use the launcher get `scripts\make-client-package.bat`'s
+  download; see "Players".
 * `game\` -- `aurorastation.json` plus every resource the server loads at
   runtime (icons, sounds, maps, html, tgui bundles, interface, config, rust_g64).
   Development-only material (sources' build tools, SQL migrations, BYOND
@@ -269,26 +329,43 @@ engine fork changes. Two ways to get it:
 | Route | Player installs | Game updates | Client (engine) updates | Depends on |
 | --- | --- | --- | --- | --- |
 | **SS14 launcher** | the launcher, from spacestation14.com | automatic (streamed) | automatic: the launcher downloads the engine build the server names and our `Content.Client.zip` from the server itself (hybrid ACZ) | Space Wizards' launcher, auth and engine CDN |
-| **FS13.Login** (player download) | one zip from us, plus the .NET runtime | automatic (streamed) | `FS13.Login` compares the server's `build.fork_id` (`fs13-<engine commit>`) with `client\client-version.txt`; when they differ and `fs13-login.txt` names `CLIENT_URL`, it downloads the update zip and swaps `client\` before starting | nothing outside this repository and your host |
+| **FS13.Login** (player download) | one zip from us; the .NET runtime is inside it | automatic (streamed) | `FS13.Login` compares the server's `build.fork_id` (`fs13-<engine commit>`) with `client\client-version.txt`; when they differ and `fs13-login.txt` names `CLIENT_URL`, it downloads the update zip and swaps `client\` before starting | nothing outside this repository and your host |
 
-The player download comes out of `scripts\export-opendream.ps1 -Client`
-(`fs13-client-<rid>.zip`, about 370 MB with the embedded Chromium that
-`browse()` and tgui windows need, plus `fs13-client-update-<rid>.zip`, the
-`client\` folder only). Serving updates is therefore: export, upload
-`fs13-client-update-<rid>.zip` to the `CLIENT_URL` you chose (a GitHub release
-asset works, `releases/latest/download/<name>` is a stable address), start the
-server package whose `start-server.*` carries the matching `build.fork_id`.
+**Giving players the game:**
+
+1. Run `scripts\make-client-package.bat`. Options, all optional:
+   `-GameServer your.address:1212` (players are not asked for it),
+   `-AuthUrl https://<account service>/` (default: `PUBLIC_URL` of
+   `config\authconfig.txt`; it must be an address players can reach),
+   `-ClientUrl <address of the update zip>` (turns on automatic client updates),
+   `-Platform linux-x64` (a Linux download instead).
+2. Send players `dist\fs13-client-win-x64.zip` (about 230 MB): Discord, a GitHub release,
+   a website. They unzip it and run `FS13.Login.exe`. Nothing to install: the
+   game client and the .NET runtime are inside.
+3. Build a new package only when the engine fork changes or one of the
+   addresses changes. Game updates need no new package: the server sends the
+   game content at every connect.
+
+Inside the zip: `FS13.Login.exe`, `fs13-login.txt` (the addresses), `README.txt`
+for players, and `client\`, the game client with the embedded Chromium that
+`browse()` and tgui windows need. `dist\fs13-client-update-win-x64.zip` (about 200 MB) is
+`client\` alone: host it at the `-ClientUrl` address (a GitHub release asset
+works, `releases/latest/download/<name>` is a stable address) and FS13.Login
+swaps the client by itself whenever the server's `build.fork_id`
+(`fs13-<engine commit>`) differs from the player's `client\client-version.txt`.
 Players get the new client on their next sign-in. A delta tool (DeltaPatcher)
 could shrink that download later; with engine updates this rare, a full zip is
 the simpler first version. The SS14-launcher route needs none of this.
 
 Both client routes carry Frontier Station 13's own window title, taskbar icon
-and loading logo: `tools\branding\make_icons.py` turns `tools\branding\logo.png`
-into the icon set and manifest the engine reads, and `export-opendream` applies
-it to the standalone client and to the `Content.Client.zip` the launcher
-downloads. `FS13.Login.exe` carries the same icon (`tools\branding\fs13.ico`).
-The shipped `logo.png` is the lobby title art; drop the real logo in its place
-(square, 256 px or more, transparent background) and re-export.
+and loading picture from `tools\branding\generated\` (committed, laid out like the
+client's resources): `make-client-package` copies it into the player download and
+`export-opendream` into the `Content.Client.zip` the launcher downloads. The
+window and taskbar icon is the game's own `icons\ss13_64.png`, the same file the
+BYOND client's window uses (`interface\skin.dmf`), and `FS13.Login.exe` carries
+it too (`tools\branding\fs13.ico`). The loading picture is
+`tools\branding\logo.png`, the lobby title art. After changing either, run
+`python tools\branding\make_icons.py`, commit, and rebuild the packages.
 
 ## Accounts, logins and ckeys
 
@@ -319,7 +396,7 @@ What that means for FS13, whose persistence is keyed entirely by ckey:
   scripts\auth-server.ps1                                   # the account service (port 5580)
   scripts\run-opendream.ps1 -AuthServer own -NoLocalBypass  # the game server verifies against it
   scripts\auth-admin.ps1 import-players                     # existing ckeys become accounts
-  scripts\export-opendream.ps1 -Client                      # the player download: client + FS13.Login
+  scripts\make-client-package.bat                          # the player download: dist\fs13-client-win-x64.zip
   ```
 
   Three lines in `config\authconfig.txt` decide the rest: `STORE mariadb` puts

@@ -34,32 +34,42 @@ documents every setting; the three that matter:
 | `STORE mariadb` | **the game's own database**: the service reads `config\dbconfig.txt` and keeps `auth_accounts` and `auth_sessions` beside the persistence tables, one database, one backup. `DB_*` lines point it at a separate schema instead (`scripts\auth-db-setup.ps1` creates one). |
 | `UPSTREAM_SS14 on` | **both kinds of account at once.** A join this service does not know is checked against Space Station 14's auth server, the question the game server would otherwise have asked it directly. SS14 players keep using the SS14 launcher, FS13 players use `FS13.Login` or the launcher with `SS14_LAUNCHER_OVERRIDE_AUTH_URL`. `off` = FS13 accounts only. |
 
-`FS13.Login` and the client are .NET 10 programs. On a machine without the .NET
-10 runtime installed system-wide (a development PC with only an SDK folder next
-to the checkouts, for example), set `DOTNET_ROOT` to that folder and `DOTNET_EXE`
-to its `dotnet.exe` in the console before running `FS13.Login.exe`; the scripts
-find a sibling `..\dotnet\` on their own. Players install the runtime once, as
-the download's README says.
+The player download carries its own .NET runtime. The development builds in
+`tools\auth\bin\` do not: on a PC without the .NET 10 runtime installed, set
+`DOTNET_ROOT` to an SDK folder (for example this repository's `.dotnet\`, which
+the scripts create when needed) and `DOTNET_EXE` to its `dotnet.exe` in the
+console before running `tools\auth\bin\FS13.Login\FS13.Login.exe`.
 
 For a public server put the service behind HTTPS (Caddy, nginx, Cloudflare) and
 hand out that address: the game server gets it as `auth.server`
 (`-AuthServer own` reads `PUBLIC_URL`), players give it to `FS13.Login`, or it
-ships pre-filled in `fs13-login.txt` beside the client that
-`scripts\export-opendream.ps1 -Client` writes.
+ships pre-filled in `fs13-login.txt` in the player download that
+`scripts\make-client-package.bat` builds.
 
 ## The player download and its updates
 
-`scripts\export-opendream.ps1 -Client -GameServer host:1212 -ClientUrl <url>`
-produces `fs13-client-<rid>.zip`: `FS13.Login`, `fs13-login.txt` (AUTH, SERVER,
-CLIENT_URL) and `client\`, the engine client with the embedded Chromium that
-`browse()` and tgui need (about 370 MB; the game content itself is streamed by
-the server at connect, so it is not in there). It also produces
-`fs13-client-update-<rid>.zip`, the `client\` folder alone: host that file at
-`CLIENT_URL`. The server started from the same export advertises
-`build.fork_id = fs13-<engine commit>`; when a player's `client\client-version.txt`
-differs, `FS13.Login` downloads the update zip and swaps `client\` before
-starting. `--no-update` skips the check, `--update` forces it. Players need the
-.NET runtime the server was built with (see `dependencies.sh`).
+`scripts\make-client-package.bat [-GameServer host:1212] [-AuthUrl <url>] [-ClientUrl <url>]`
+builds `dist\fs13-client-win-x64.zip` (about 230 MB), the file you give players:
+`FS13.Login.exe`, `fs13-login.txt` (AUTH, SERVER, CLIENT_URL), a README, and
+`client\`, the game client with its own .NET runtime and the embedded Chromium
+that `browse()` and tgui need. The game content itself is streamed by the
+server at connect, so it is not in there. It also builds
+`dist\fs13-client-update-win-x64.zip` (about 200 MB), the `client\` folder alone: host
+that file at `CLIENT_URL`. A server started by this repository's scripts
+advertises `build.fork_id = fs13-<engine commit>`; when a player's
+`client\client-version.txt` differs, `FS13.Login` downloads the update zip and
+swaps `client\` before starting. `--no-update` skips the check, `--update`
+forces it.
+
+## One address: PUBLIC_URL
+
+`PUBLIC_URL` in `config\authconfig.txt` is the only place the service's address
+is set. `run-opendream -AuthServer own` hands it to the game server, and
+`make-client-package` writes it into the player download's `fs13-login.txt`, so
+FS13.Login needs no configuration of its own. Change it once, then restart the
+game server and build a new client package. `docs\OPENDREAM.md`, section "The
+account service: starting it, and where its address goes", has the diagram and
+the ports to open.
 
 ## How a player gets in
 
