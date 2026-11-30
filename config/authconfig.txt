@@ -1,0 +1,10 @@
+# FS13 account service -- see config/example/authconfig.txt for every key.
+# This file holds no secrets as shipped (SQLite store); if you switch to the
+# MariaDB store, DB_PASSWORD makes it one, and export-opendream replaces it
+# with the example file in packages.
+LISTEN http://0.0.0.0:5580
+PUBLIC_URL http://127.0.0.1:5580/
+STORE sqlite data/auth/accounts.db
+REGISTRATION open
+TOKEN_DAYS 30
+RATE_LIMIT 20

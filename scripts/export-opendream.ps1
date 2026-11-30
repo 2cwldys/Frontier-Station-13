@@ -29,30 +29,50 @@
     aurorastation.json; (3) copy the game tree minus development-only folders.
 
     Credentials never ship: config\dbconfig.txt, central_dbconfig.txt,
-    central_dbconfig_admin.txt and api_token.txt are replaced by their
-    config\example\ versions where one exists and dropped otherwise, so the
-    host fills in its own. config.txt is copied as-is (review it).
+    central_dbconfig_admin.txt, api_token.txt and authconfig.txt are replaced
+    by their config\example\ versions where one exists and dropped otherwise,
+    so the host fills in its own. config.txt is copied as-is (review it).
+
+    With -Client a second folder is made for players who do not use the SS14
+    launcher:
+
+      <Output>\client\OpenDreamClient\     the engine client (OpenDreamPackageTool --client)
+                                           plus FS13.Login (tools\auth), the sign-in tool
+                                           that starts it against your account service,
+                                           and fs13-login.txt pre-filled with the service
+                                           address from config\authconfig.txt (PUBLIC_URL)
 
 .PARAMETER Output
     Package folder. Default: exports\opendream-<yyyyMMdd-HHmm> under the repo
     (exports\ is gitignored).
 
 .PARAMETER Platform
-    win-x64 (default) or linux-x64.
+    win-x64 (default) or linux-x64 (server package; the client package is the
+    engine's portable build and runs on both with the .NET runtime).
 
 .PARAMETER SkipEngine
     Reuse an engine package already present in <Output>\engine (skips the
     multi-minute engine build).
 
+.PARAMETER Client
+    Also build the player download described above.
+
+.PARAMETER GameServer
+    host:port written into the client package's fs13-login.txt as the default
+    server, so players only type their password. Optional.
+
 .EXAMPLE
     .\export-opendream.ps1
     .\export-opendream.ps1 -Platform linux-x64 -Output D:\deploy\fs13-od
+    .\export-opendream.ps1 -Client -GameServer play.example.org:1212
 #>
 param(
     [string]$Output = '',
     [ValidateSet('win-x64', 'linux-x64')]
     [string]$Platform = 'win-x64',
-    [switch]$SkipEngine
+    [switch]$SkipEngine,
+    [switch]$Client,
+    [string]$GameServer = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -141,7 +161,7 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 
 # Credentials never leave this machine: replace the per-host secret files with
 # their examples (or drop them) so the host fills in its own.
-foreach ($secret in @('dbconfig.txt', 'central_dbconfig.txt', 'central_dbconfig_admin.txt', 'api_token.txt')) {
+foreach ($secret in @('dbconfig.txt', 'central_dbconfig.txt', 'central_dbconfig_admin.txt', 'api_token.txt', 'authconfig.txt')) {
     $target  = Join-Path $gameOut "config\$secret"
     $example = Join-Path $RepoRoot "config\example\$secret"
     if (Test-Path $example) {
@@ -156,26 +176,93 @@ foreach ($secret in @('dbconfig.txt', 'central_dbconfig.txt', 'central_dbconfig_
 Remove-Item -Recurse -Force (Join-Path $gameOut 'data') -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path (Join-Path $gameOut 'data') | Out-Null
 
+# ---- 3b. player download: engine client + FS13.Login ----
+if ($Client) {
+    $engineSrc = Find-EngineSource
+    if (-not $engineSrc) {
+        throw 'Engine sources not found for the client package (need OpenDreamPackageTool + RobustToolbox). Run: git submodule update --init --recursive, or set OPENDREAM_ENGINE_DIR.'
+    }
+    $clientOut = Join-Path $Output 'client'
+    Write-Host ">>> Packaging the engine client from $engineSrc"
+    Push-Location $engineSrc
+    try {
+        & $dotnet run --project OpenDreamPackageTool -c Release -- --client --configuration Release --output $clientOut
+        if ($LASTEXITCODE -ne 0) { throw "OpenDreamPackageTool --client failed ($LASTEXITCODE)" }
+    }
+    finally { Pop-Location }
+    $clientDir = Join-Path $clientOut 'OpenDreamClient'
+    if (-not (Test-Path $clientDir)) { throw "Client package not found at $clientDir" }
+
+    Write-Host '>>> Adding FS13.Login (tools\auth) beside the client'
+    & $dotnet publish (Join-Path $RepoRoot 'tools\auth\FS13.Login\FS13.Login.csproj') -c Release -o $clientDir -nodeReuse:false
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish FS13.Login failed' }
+
+    # The service address players sign in against: PUBLIC_URL of this checkout's authconfig.txt.
+    $authUrl = ''
+    $authConfig = Join-Path $RepoRoot 'config\authconfig.txt'
+    if (Test-Path $authConfig) {
+        foreach ($line in Get-Content $authConfig) {
+            if ($line -match '^\s*PUBLIC_URL\s+(\S+)') { $authUrl = $Matches[1] }
+        }
+    }
+    $loginDefaults = @("# FS13.Login reads these when no --auth / --server is given.")
+    if ($authUrl)    { $loginDefaults += "AUTH $authUrl" } else { $loginDefaults += '#AUTH https://auth.example.org/' }
+    if ($GameServer) { $loginDefaults += "SERVER $GameServer" } else { $loginDefaults += '#SERVER play.example.org:1212' }
+    $loginDefaults | Set-Content -Path (Join-Path $clientDir 'fs13-login.txt') -Encoding ASCII
+
+    @"
+Frontier Station 13 -- player download (no launcher needed), built $(Get-Date -Format 'yyyy-MM-dd HH:mm')
+
+  1. Install the .NET $((Get-Content (Join-Path $RepoRoot 'dependencies.sh') | Where-Object { $_ -match 'DOTNET_SDK_VERSION=(\d+)' } | ForEach-Object { $Matches[1] } | Select-Object -First 1)) runtime (free, from Microsoft) if you do not have it.
+  2. Run FS13.Login (FS13.Login.exe on Windows, "dotnet FS13.Login.dll" elsewhere).
+     First time: FS13.Login --register   to create your account.
+     It asks for the account server and game server unless fs13-login.txt
+     already names them, signs you in, and starts OpenDreamClient on the server.
+  3. Your username is your in-game ckey. Keep your password to yourself; the
+     server never sees it, only the account service does.
+
+The Space Station 14 launcher works too: set the environment variable
+SS14_LAUNCHER_OVERRIDE_AUTH_URL to the account server address, then add the
+game server under direct connect.
+"@ | Set-Content -Path (Join-Path $clientOut 'README.txt') -Encoding ASCII
+}
+
 # ---- 4. start scripts + README ----
 $exe = if ($Platform -eq 'win-x64') { 'Robust.Server.exe' } else { 'Robust.Server' }
 @"
 @echo off
 :: Frontier Station 13 on OpenDream -- start the server.
-:: Players join with the SS14 launcher using this machine's address and port
-:: (default 1212); the launcher downloads the matching client from this server.
+:: Players join with the SS14 launcher or FS13.Login using this machine's
+:: address and port (default 1212); the launcher downloads the matching
+:: client from this server.
+::
+:: AUTH_SERVER: the account service players log in to (scripts\auth-server
+:: in the repository, or any Robust-compatible auth server). Empty = the
+:: engine's default, Space Station 14's public auth server.
+set AUTH_SERVER=
+set AUTH_ARGS=
+if not "%AUTH_SERVER%"=="" set AUTH_ARGS=--cvar auth.server=%AUTH_SERVER%
 cd /d "%~dp0engine\OpenDreamServer_$Platform"
-$exe --cvar opendream.json_path="%~dp0game\aurorastation.json" %*
+$exe --cvar opendream.json_path="%~dp0game\aurorastation.json" %AUTH_ARGS% %*
 "@ | Set-Content -Path (Join-Path $Output 'start-server.bat') -Encoding ASCII
 
 @"
 #!/usr/bin/env bash
 # Frontier Station 13 on OpenDream -- start the server.
-# Players join with the SS14 launcher using this machine's address and port
-# (default 1212); the launcher downloads the matching client from this server.
+# Players join with the SS14 launcher or FS13.Login using this machine's
+# address and port (default 1212); the launcher downloads the matching
+# client from this server.
+#
+# AUTH_SERVER: the account service players log in to (scripts/auth-server.sh
+# in the repository, or any Robust-compatible auth server). Empty = the
+# engine's default, Space Station 14's public auth server.
+AUTH_SERVER="`${AUTH_SERVER:-}"
+AUTH_ARGS=()
+[ -n "`$AUTH_SERVER" ] && AUTH_ARGS=(--cvar "auth.server=`$AUTH_SERVER")
 HERE="`$(cd "`$(dirname "`${BASH_SOURCE[0]}")" && pwd)"
 cd "`$HERE/engine/OpenDreamServer_$Platform"
 chmod +x ./$exe 2>/dev/null
-./$exe --cvar opendream.json_path="`$HERE/game/aurorastation.json" "`$@"
+./$exe --cvar opendream.json_path="`$HERE/game/aurorastation.json" "`${AUTH_ARGS[@]}" "`$@"
 "@ -replace "`r`n", "`n" | Set-Content -Path (Join-Path $Output 'start-server.sh') -Encoding ASCII -NoNewline
 
 @"
@@ -195,11 +282,18 @@ BEFORE FIRST START
      that shares characters with others, CENTRAL_SQL_ENABLED / central_dbconfig.txt.
   3. The host needs the .NET runtime version this engine was built with (see
      engine\OpenDreamServer_$Platform\*.runtimeconfig.json).
+  4. Accounts: by default players log in with Space Station 14 accounts. To run
+     your own account service instead (the repository's tools\auth, started by
+     scripts\auth-server), set AUTH_SERVER at the top of start-server.bat/.sh to
+     its address and give players the client download made with
+     export-opendream.ps1 -Client (or tell them to point the SS14 launcher at it).
 
 WHAT PLAYERS NEED
-  Nothing to install beyond the Space Station 14 launcher: they add this server's
-  address and port (direct connect) and the launcher fetches the client from the
-  server itself. BYOND's Dream Seeker cannot connect to an OpenDream server.
+  Either the Space Station 14 launcher (direct connect to this server's address and
+  port; the launcher fetches the client from the server itself), or the player
+  download from export-opendream.ps1 -Client (FS13.Login + the client, no launcher,
+  logs in against your account service). BYOND's Dream Seeker cannot connect to
+  an OpenDream server.
 
 LICENSES
   See game\THIRD_PARTY_LICENSES.md and game\LICENSE (AGPL-3.0). The engine is MIT;
@@ -211,5 +305,6 @@ Write-Host '===== EXPORT-OPENDREAM SUMMARY ====='
 Write-Host "Package:   $Output"
 Write-Host "Engine:    $serverDir"
 Write-Host "Game:      $gameOut  (aurorastation.json + runtime resources, secrets replaced by examples)"
+if ($Client) { Write-Host "Players:   $(Join-Path $Output 'client')  (OpenDreamClient + FS13.Login + fs13-login.txt + README.txt)" }
 Write-Host "Start:     start-server.bat / start-server.sh"
 Write-Host '===================================='

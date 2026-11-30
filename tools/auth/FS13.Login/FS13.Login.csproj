@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FS13 login tool: what the Space Station 14 launcher does for a player, in one small
+    console program. It signs in against the FS13 account service, asks the game server
+    for its public key, hands the engine's client the login token the way the launcher
+    does (ROBUST_AUTH_* environment variables) and starts OpenDreamClient connected to
+    the server. Players need the .NET runtime, this program and the client folder; no
+    launcher, no third-party account.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>FS13.Login</AssemblyName>
+    <RootNamespace>FS13.Login</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OutputPath>..\bin\FS13.Login\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+</Project>

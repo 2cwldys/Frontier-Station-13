@@ -19,12 +19,26 @@
     UDP/HTTP port the server listens on (Robust cvar net.port). Default: the
     engine's default (1212).
 
+.PARAMETER AuthServer
+    Address of the account service that verifies players (Robust cvar
+    auth.server), e.g. http://127.0.0.1:5580/ for a local scripts\auth-server.ps1.
+    Default: the engine's default, Space Station 14's public auth server.
+
+.PARAMETER NoLocalBypass
+    Make connections from this machine go through the account check too
+    (auth.allowlocal=false). Without it a local client joins as localhost@name
+    without any account, which is handy for solo testing and useless for
+    testing the account service.
+
 .EXAMPLE
     .\run-opendream.ps1
     .\run-opendream.ps1 -Port 27016
+    .\run-opendream.ps1 -AuthServer http://127.0.0.1:5580/ -NoLocalBypass
 #>
 param(
     [int]$Port = 0,
+    [string]$AuthServer = '',
+    [switch]$NoLocalBypass,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$ServerArgs
 )
@@ -78,6 +92,11 @@ if (-not (Test-Path $json)) {
 $engineRoot = Split-Path $engineBin -Parent
 $serverArgs = @((Join-Path $engineBin 'Content.Server\OpenDreamServer.dll'), '--cvar', "opendream.json_path=$json")
 if ($Port -gt 0) { $serverArgs += @('--cvar', "net.port=$Port") }
+if ($AuthServer) {
+    if (-not $AuthServer.EndsWith('/')) { $AuthServer += '/' }
+    $serverArgs += @('--cvar', "auth.server=$AuthServer")
+}
+if ($NoLocalBypass) { $serverArgs += @('--cvar', 'auth.allowlocal=false') }
 if ($ServerArgs) { $serverArgs += $ServerArgs }
 
 Write-Host ">>> cd $engineRoot"

@@ -96,3 +96,7 @@ define_sanity_output.txt
 /tools/discord_rpc/dist/
 /tools/discord_rpc/*.spec
 /tools/discord_rpc/__pycache__/
+# FS13 account service (tools/auth) build output and SQLite store
+/tools/auth/bin/
+/tools/auth/*/obj/
+/data/auth/

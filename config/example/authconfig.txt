@@ -1,0 +1,36 @@
+# FS13 account service (tools/auth/FS13.Auth) -- the server side of Robust
+# Toolbox's authentication protocol. Start it with scripts/auth-server.ps1
+# (or .sh); it reads this file. Lines are "KEY value"; # starts a comment.
+
+# Where the service listens. Players' clients and the game server both talk
+# to it, so for a public server put it behind HTTPS (a reverse proxy such as
+# Caddy, nginx or Cloudflare) and give that https:// address to everyone.
+LISTEN http://0.0.0.0:5580
+
+# The address players and game servers use to reach it. The game server
+# gets it as --cvar auth.server=<this> (scripts/run-opendream.ps1 -AuthServer),
+# players give it to FS13.Login. Trailing slash required.
+PUBLIC_URL http://127.0.0.1:5580/
+
+# Account store. "sqlite <file>" needs nothing else and is right for a single
+# host; "mariadb" uses the same Docker MariaDB as the game (one more schema,
+# created once by scripts/auth-db-setup.ps1). Paths are relative to the repo root.
+STORE sqlite data/auth/accounts.db
+#STORE mariadb
+#DB_ADDRESS 127.0.0.1
+#DB_PORT 3306
+#DB_DATABASE fs13_auth
+#DB_LOGIN fs13_auth
+#DB_PASSWORD change_me
+
+# open:   anyone can create an account (from the launcher's Register tab or
+#         FS13.Login --register). No e-mail, no confirmation.
+# closed: only scripts/auth-admin.ps1 add <name> creates accounts (use this to
+#         hand your existing BYOND players their keys as usernames).
+REGISTRATION open
+
+# How long a login token stays valid. The launcher and FS13.Login refresh it.
+TOKEN_DAYS 30
+
+# Failed sign-ins (and registrations) allowed per address per 10 minutes.
+RATE_LIMIT 20

@@ -105,10 +105,13 @@ on PATH.
 
 ## Running it here
 
-`scripts\run-opendream.ps1 [-Port N]` starts the server on this checkout's
-`aurorastation.json` (compile first with `build-opendream`). It uses this
-repo's `config\` and `data\` exactly like DreamDaemon does. Join from the SS14
-launcher with the machine's address and the port.
+`scripts\run-opendream.ps1 [-Port N] [-AuthServer <url>] [-NoLocalBypass]`
+starts the server on this checkout's `aurorastation.json` (compile first with
+`build-opendream`). It uses this repo's `config\` and `data\` exactly like
+DreamDaemon does. Join from the SS14 launcher with the machine's address and
+the port, or with `FS13.Login` against your own account service (see
+"Accounts" below). Without `-NoLocalBypass` a client on the same machine joins
+as `localhost@name` with no account at all.
 
 What three headless boots of this checkout measured (SQL off, 20-minute cap):
 initialisation completes in 10 to 16 minutes, of which the persistence station
@@ -167,22 +170,38 @@ local test need no account at all.
 
 What that means for FS13, whose persistence is keyed entirely by ckey:
 
-* **Fully independent of SS14 and BYOND is possible.** `auth.server` can point
-  at a self-hosted auth server (Space Wizards' `SS14.Auth` is open source), so
-  FS13 can run its own registration, and the client can be shipped as a
-  standalone download (`OpenDreamPackageTool --client`) instead of through the
-  SS14 launcher. Neither is required to start: the launcher plus either SS14
-  accounts (`Required`) or guests (`Optional`) works out of the box.
+* **Fully independent of SS14 and BYOND, in this repository.** `tools\auth` is
+  FS13's own account service (`FS13.Auth`): the server side of the engine's
+  authentication protocol, so `auth.server` pointed at it makes `Required`
+  verify players against *your* database. Beside it is `FS13.Login`, the
+  player's sign-in tool that starts the standalone client the way the SS14
+  launcher would. `tools\auth\README.md` has the details; the short form:
+
+  ```
+  scripts\auth-server.ps1                                   # the account service (port 5580, SQLite store)
+  scripts\run-opendream.ps1 -AuthServer http://127.0.0.1:5580/ -NoLocalBypass
+  scripts\auth-admin.ps1 add <name>                         # or REGISTRATION open and players register
+  scripts\export-opendream.ps1 -Client                      # the player download: client + FS13.Login
+  ```
+
+  `scripts\auth-db-setup.ps1` moves the store into the game's MariaDB container
+  when you want one database to back up. The SS14 launcher keeps working
+  against the same service (`SS14_LAUNCHER_OVERRIDE_AUTH_URL`), and Space
+  Station 14's public auth server remains the zero-setup default: none of this
+  is required to start, all of it is required to be independent.
 * **Never run a persistence server with `Disabled`, and treat `Optional` as
   testing-only**: a guest can claim any guest name, i.e. any other guest's
-  characters, bank account and ships. `Required` -- against SS14's auth or your
-  own -- is the only mode where a ckey is proof of identity, which is what the
-  presence lock and the central database assume.
-* **Ckey continuity.** A BYOND player's ckey (`ccw2007`) only carries over if
-  their OpenDream account name is the same. Players whose SS14/FS13 account
-  name differs need their rows re-keyed once (an admin "move ckey" tool is a
-  cutover item), otherwise they start fresh. Local tests under `localhost@`
-  likewise create characters under a different ckey than the live one.
+  characters, bank account and ships. `Required` -- against your own service
+  or SS14's -- is the only mode where a ckey is proof of identity, which is
+  what the presence lock and the central database assume.
+* **Ckey continuity.** A BYOND player's ckey (`ccw2007`) carries over when
+  their account name is the same. With your own service that is a decision,
+  not luck: run it with `REGISTRATION closed`, create every existing player's
+  account under their BYOND key with `auth-admin add`, hand out the passwords,
+  then open registration for newcomers. Players who end up under another name
+  need their rows re-keyed once (an admin "move ckey" tool is a cutover item).
+  Local tests under `localhost@` likewise create characters under a different
+  ckey than the live one; `-NoLocalBypass` makes a local test use real accounts.
 
 ## Two servers, one universe (the transition)
 
@@ -296,10 +315,13 @@ Phase gates, in order. Each one is a hard stop until it passes.
    persistence must load and save a full round trip (characters, inventory,
    factions, drydock ships) and `SSdbcore`/`SScentraldb` must report connected.
 4. **Client.** From the SS14 launcher (direct connect to the server's address)
-   or `OpenDreamClient`: log in, character creation, cryopod choice, spawn,
-   open a tgui console, chat (tgui-panel / goonchat pane), hear lobby music,
-   open and leave Sector View, drydock retrieve and stash a ship. Compare each
-   against BYOND for visual/behavioural parity.
+   or `FS13.Login` + `OpenDreamClient` against `scripts\auth-server.ps1` with
+   the server started `-AuthServer http://127.0.0.1:5580/ -NoLocalBypass`: the
+   server log must say "Approved ... with username <account> user ID <id>".
+   Then: log in, character creation, cryopod choice, spawn, open a tgui
+   console, chat (tgui-panel / goonchat pane), hear lobby music, open and
+   leave Sector View, drydock retrieve and stash a ship. Compare each against
+   BYOND for visual/behavioural parity.
 5. **Unit and map tests.** The former DreamDaemon CI jobs run headless on the
    OpenDream server with the same defines; all green.
 6. **Closed playtest.** Regular players on an OpenDream server alongside the

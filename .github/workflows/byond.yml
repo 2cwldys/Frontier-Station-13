@@ -263,6 +263,28 @@ jobs:
           dotnet $HOME/DMCompiler_linux-x64/DMCompiler.dll --suppress-unimplemented --define=CIBUILDING aurorastation.dme
 
   ###########################################
+  ############## ACCOUNT SERVICE ############
+  ###########################################
+  build-auth-tools:
+    name: Build account service and login tool
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup DotNet Dependency
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      #tools/auth: the self-hosted login server (FS13.Auth) and the player
+      #login tool (FS13.Login); both must keep building with the pinned SDK.
+      - name: Build FS13.Auth and FS13.Login
+        run: |
+          dotnet build tools/auth/FS13.Auth/FS13.Auth.csproj -c Release
+          dotnet build tools/auth/FS13.Login/FS13.Login.csproj -c Release
+
+  ###########################################
   ############### TGUI LINTING ##############
   ###########################################
   lint-tgui:

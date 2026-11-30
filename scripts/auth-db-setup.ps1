@@ -1,0 +1,86 @@
+<#
+.SYNOPSIS
+    One-time setup of a MariaDB store for the FS13 account service inside the
+    game's own Docker database container (aurora-db).
+
+.DESCRIPTION
+    The account service runs on SQLite out of the box (config\authconfig.txt:
+    STORE sqlite ...). To keep the accounts in the same MariaDB as the game
+    instead (one server, one backup routine), run this once: it creates the
+    schema and a user with rights on that schema only, through the container's
+    root login taken from docker-compose.yml, and prints the authconfig.txt
+    lines to switch to. It never touches the game's own schema.
+
+.PARAMETER Database
+    Schema name. Default fs13_auth.
+
+.PARAMETER User
+    MariaDB login for the service. Default fs13_auth.
+
+.PARAMETER Password
+    Its password. Default: generated and printed.
+
+.PARAMETER Container
+    Docker container name. Default aurora-db (docker-compose.yml).
+
+.EXAMPLE
+    .\auth-db-setup.ps1
+#>
+param(
+    [string]$Database = 'fs13_auth',
+    [string]$User = 'fs13_auth',
+    [string]$Password = '',
+    [string]$Container = 'aurora-db'
+)
+
+$ErrorActionPreference = 'Stop'
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+
+foreach ($name in @($Database, $User)) {
+    if ($name -notmatch '^[A-Za-z0-9_]+$') { throw "Names may only contain letters, digits and underscores: $name" }
+}
+if (-not $Password) {
+    $alphabet = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'.ToCharArray()
+    $Password = -join (1..24 | ForEach-Object { $alphabet[(Get-Random -Maximum $alphabet.Length)] })
+}
+if ($Password -match "['\\]") { throw 'The password may not contain quotes or backslashes.' }
+
+# Root password and published port, from the same files docker compose reads.
+$rootPassword = 'aurora_root'
+$compose = Get-Content (Join-Path $RepoRoot 'docker-compose.yml')
+$inDb = $false
+foreach ($line in $compose) {
+    if ($line -match '^\s*container_name:\s*(\S+)') { $inDb = ($Matches[1] -eq $Container) }
+    if ($inDb -and $line -match '^\s*MARIADB_ROOT_PASSWORD:\s*(\S+)') { $rootPassword = $Matches[1] }
+}
+$dbPort = '3306'
+$envPath = Join-Path $RepoRoot '.env'
+if (Test-Path $envPath) {
+    foreach ($line in Get-Content $envPath) {
+        if ($line -match '^\s*DB_PORT\s*=\s*(\S+)') { $dbPort = $Matches[1] }
+    }
+}
+
+$sql = @(
+    "CREATE DATABASE IF NOT EXISTS ``$Database`` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;",
+    "CREATE USER IF NOT EXISTS '$User'@'%' IDENTIFIED BY '$Password';",
+    "ALTER USER '$User'@'%' IDENTIFIED BY '$Password';",
+    "GRANT ALL PRIVILEGES ON ``$Database``.* TO '$User'@'%';",
+    "FLUSH PRIVILEGES;"
+) -join ' '
+
+Write-Host ">>> creating schema $Database and user $User in container $Container"
+$sql | docker exec -i $Container mariadb -uroot "-p$rootPassword"
+if ($LASTEXITCODE -ne 0) { throw "mariadb in container $Container failed ($LASTEXITCODE). Is the database running (scripts\db_start.ps1)?" }
+
+Write-Host ''
+Write-Host 'Done. Put these lines in config\authconfig.txt (replacing the STORE sqlite line) and restart auth-server.ps1:'
+Write-Host ''
+Write-Host 'STORE mariadb'
+Write-Host 'DB_ADDRESS 127.0.0.1'
+Write-Host "DB_PORT $dbPort"
+Write-Host "DB_DATABASE $Database"
+Write-Host "DB_LOGIN $User"
+Write-Host "DB_PASSWORD $Password"
+Write-Host ''
+Write-Host 'The service creates its tables on first start. Accounts already in the SQLite store are not moved.'
