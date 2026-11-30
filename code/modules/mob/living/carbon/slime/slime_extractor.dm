@@ -15,7 +15,7 @@
 		/obj/item/circuitboard/slime_extractor,
 		/obj/item/stock_parts/matter_bin,
 		/obj/item/stock_parts/micro_laser,
-		/obj/item/stack/cable_coil{amount = 5}
+		/obj/item/stack/cable_coil = 5
 	)
 
 /obj/structure/machinery/slime_extractor/mechanics_hints(mob/user, distance, is_adjacent)

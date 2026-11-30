@@ -12,7 +12,7 @@
 	active_power_usage = 200 // this variable serves to indicate the extra amount of juice this outlet will provide the tesla charger, since it's a dedicated machine
 
 	component_types = list(
-		/obj/item/stack/cable_coil{amount = 5},
+		/obj/item/stack/cable_coil = 5,
 		/obj/item/stock_parts/capacitor,
 		/obj/item/circuitboard/outlet
 	)

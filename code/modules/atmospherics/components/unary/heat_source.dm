@@ -24,7 +24,7 @@
 		/obj/item/circuitboard/unary_atmos/heater,
 		/obj/item/stock_parts/matter_bin,
 		/obj/item/stock_parts/capacitor = 2,
-		/obj/item/stack/cable_coil{amount = 5}
+		/obj/item/stack/cable_coil = 5
 	)
 
 /obj/structure/machinery/atmospherics/unary/heater/mechanics_hints(mob/user, distance, is_adjacent)

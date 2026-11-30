@@ -17,7 +17,7 @@
 		/obj/item/bluespace_crystal/artificial = 2,
 		/obj/item/stock_parts/capacitor,
 		/obj/item/stock_parts/console_screen,
-		/obj/item/stack/cable_coil{amount = 1}
+		/obj/item/stack/cable_coil = 1
 	)
 
 	parts_power_mgmt = FALSE

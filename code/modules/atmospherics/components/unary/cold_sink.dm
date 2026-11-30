@@ -25,7 +25,7 @@
 		/obj/item/stock_parts/matter_bin,
 		/obj/item/stock_parts/capacitor = 2,
 		/obj/item/stock_parts/manipulator,
-		/obj/item/stack/cable_coil{amount = 2}
+		/obj/item/stack/cable_coil = 2
 	)
 
 	parts_power_mgmt = FALSE

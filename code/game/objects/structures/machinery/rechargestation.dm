@@ -42,7 +42,7 @@
 		/obj/item/stock_parts/manipulator = 2,
 		/obj/item/stock_parts/capacitor = 2,
 		/obj/item/cell/high,
-		/obj/item/stack/cable_coil{amount = 5}
+		/obj/item/stack/cable_coil = 5
 	)
 
 /obj/structure/machinery/recharge_station/upgrade_hints(mob/user, distance, is_adjacent)

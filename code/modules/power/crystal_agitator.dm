@@ -19,7 +19,7 @@
 	var/list/agitation_turfs = list()
 
 	component_types = list(
-		/obj/item/stack/cable_coil{amount = 5},
+		/obj/item/stack/cable_coil = 5,
 		/obj/item/stock_parts/capacitor,
 		/obj/item/stock_parts/manipulator,
 		/obj/item/bluespace_crystal,

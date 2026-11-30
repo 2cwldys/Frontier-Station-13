@@ -20,9 +20,9 @@
 	var/irradiate = TRUE // RTGs irradiate surroundings, but only when panel is open.
 
 	component_types = list(
-		/obj/item/stack/cable_coil{amount = 5},
+		/obj/item/stack/cable_coil = 5,
 		/obj/item/stock_parts/capacitor,
-		/obj/item/stack/material/uranium{amount = 10},
+		/obj/item/stack/material/uranium = 10,
 		/obj/item/circuitboard/rtg
 	)
 
@@ -73,11 +73,11 @@
 	power_gen = 5000 // 10000 on T1, 20000 on T4.
 
 	component_types = list(
-		/obj/item/stack/cable_coil{amount = 5},
+		/obj/item/stack/cable_coil = 5,
 		/obj/item/stock_parts/capacitor,
 		/obj/item/stock_parts/micro_laser,
-		/obj/item/stack/material/uranium{amount = 10},
-		/obj/item/stack/material/phoron{amount = 5},
+		/obj/item/stack/material/uranium = 10,
+		/obj/item/stack/material/phoron = 5,
 		/obj/item/circuitboard/rtg/advanced
 	)
 

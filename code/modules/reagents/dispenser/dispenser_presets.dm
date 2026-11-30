@@ -79,7 +79,7 @@
 	spawn_cartridges = list(
 			/obj/item/reagent_containers/chem_disp_cartridge/water,
 			/obj/item/reagent_containers/chem_disp_cartridge/ice,
-			/obj/item/reagent_containers/chem_disp_cartridge/tea{temperature_override = 349},
+			/obj/item/reagent_containers/chem_disp_cartridge/tea = 349,
 			/obj/item/reagent_containers/chem_disp_cartridge/icetea,
 			/obj/item/reagent_containers/chem_disp_cartridge/cola,
 			/obj/item/reagent_containers/chem_disp_cartridge/smw,
@@ -187,28 +187,28 @@
 
 /obj/structure/machinery/chemical_dispenser/coffeemaster/full
 	spawn_cartridges = list(
-			/obj/item/reagent_containers/chem_disp_cartridge/coffee{temperature_override = 369},
-			/obj/item/reagent_containers/chem_disp_cartridge/espresso{temperature_override = 369},
-			/obj/item/reagent_containers/chem_disp_cartridge/tea{temperature_override = 349},
-			/obj/item/reagent_containers/chem_disp_cartridge/greentea{temperature_override = 349},
-			/obj/item/reagent_containers/chem_disp_cartridge/chaitea{temperature_override = 349},
-			/obj/item/reagent_containers/chem_disp_cartridge/ciderhot{temperature_override = 349},
+			/obj/item/reagent_containers/chem_disp_cartridge/coffee = 369,
+			/obj/item/reagent_containers/chem_disp_cartridge/espresso = 369,
+			/obj/item/reagent_containers/chem_disp_cartridge/tea = 349,
+			/obj/item/reagent_containers/chem_disp_cartridge/greentea = 349,
+			/obj/item/reagent_containers/chem_disp_cartridge/chaitea = 349,
+			/obj/item/reagent_containers/chem_disp_cartridge/ciderhot = 349,
 			/obj/item/reagent_containers/chem_disp_cartridge/cream,
 			/obj/item/reagent_containers/chem_disp_cartridge/sugar,
 			/obj/item/reagent_containers/chem_disp_cartridge/milk,
 			/obj/item/reagent_containers/chem_disp_cartridge/soymilk,
-			/obj/item/reagent_containers/chem_disp_cartridge/hot_coco{temperature_override = 349},
-			/obj/item/reagent_containers/chem_disp_cartridge/water{temperature_override = 373}
+			/obj/item/reagent_containers/chem_disp_cartridge/hot_coco = 349,
+			/obj/item/reagent_containers/chem_disp_cartridge/water = 373
 		)
 
 /obj/structure/machinery/chemical_dispenser/coffeemaster/low_supply
 	spawn_cartridges = list(
-			/obj/item/reagent_containers/chem_disp_cartridge/coffee{temperature_override = 369},
-			/obj/item/reagent_containers/chem_disp_cartridge/espresso{temperature_override = 369},
-			/obj/item/reagent_containers/chem_disp_cartridge/tea{temperature_override = 349},
+			/obj/item/reagent_containers/chem_disp_cartridge/coffee = 369,
+			/obj/item/reagent_containers/chem_disp_cartridge/espresso = 369,
+			/obj/item/reagent_containers/chem_disp_cartridge/tea = 349,
 			/obj/item/reagent_containers/chem_disp_cartridge/cream,
 			/obj/item/reagent_containers/chem_disp_cartridge/soymilk,
-			/obj/item/reagent_containers/chem_disp_cartridge/water{temperature_override = 373}
+			/obj/item/reagent_containers/chem_disp_cartridge/water = 373
 		)
 
 /obj/structure/machinery/chemical_dispenser/coffee
@@ -223,5 +223,5 @@
 
 /obj/structure/machinery/chemical_dispenser/coffee/full
 	spawn_cartridges = list(
-			/obj/item/reagent_containers/chem_disp_cartridge/coffee{temperature_override = 369}
+			/obj/item/reagent_containers/chem_disp_cartridge/coffee = 369
 		)

@@ -10,7 +10,9 @@
 
 	/// Icon state when used.
 	var/icon_state_active = "dispenser_active"
-	/// Set to a list of types to spawn one of each on New().
+	/// Set to a list of types to spawn one of each on New(). An entry may be
+	/// `type = temperature` to spawn that cartridge with its contents at the
+	/// given temperature (kelvin) instead of the default.
 	var/list/spawn_cartridges
 	/// Associative, label -> cartridge.
 	var/list/cartridges = list()
@@ -38,8 +40,10 @@
 /obj/structure/machinery/chemical_dispenser/Initialize()
 	. = ..()
 	if(spawn_cartridges)
+		// Plain entries spawn as-is; `path = temperature` entries hand that
+		// temperature to the cartridge's Initialize() as its temperature_override.
 		for(var/type in spawn_cartridges)
-			add_cartridge(new type(src))
+			add_cartridge(new type(src, spawn_cartridges[type]))
 
 /obj/structure/machinery/chemical_dispenser/proc/add_cartridge(obj/item/reagent_containers/chem_disp_cartridge/C, mob/user)
 	if(!istype(C))

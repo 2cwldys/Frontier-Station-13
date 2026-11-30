@@ -24,7 +24,7 @@
 	worldstate_vars = list("enabled", "dos_failure", "dos_overload")
 
 	component_types = list(
-		/obj/item/stack/cable_coil{amount = 15},
+		/obj/item/stack/cable_coil = 15,
 		/obj/item/circuitboard/ntnet_relay
 	)
 

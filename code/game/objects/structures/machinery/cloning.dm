@@ -48,7 +48,7 @@
 		/obj/item/stock_parts/manipulator = 2,
 		/obj/item/stock_parts/scanning_module = 2,
 		/obj/item/stock_parts/console_screen,
-		/obj/item/stack/cable_coil{amount = 2}
+		/obj/item/stack/cable_coil = 2
 	)
 
 /obj/structure/machinery/clonepod/Initialize()

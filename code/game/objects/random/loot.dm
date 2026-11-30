@@ -2,6 +2,7 @@
 	name = "random maintenance loot"
 	desc = "Stuff for the maint-dwellers."
 	icon_state = "gasmask"
+	has_postspawn = TRUE
 	problist = list(
 		/obj/item/bluespace_crystal/artificial = 0.1,
 		/obj/item/bodybag = 0.7,
@@ -78,7 +79,7 @@
 		/obj/item/wormhole_jaunter = 0.1,
 		/obj/item/inflatable/door/ = 0.1,
 		/obj/item/seeds/random = 0.25,
-		/obj/item/stack/material/bronze{amount=10},
+		/obj/item/stack/material/bronze, // amount set in post_spawn()
 		/obj/item/banhammer = 0.05,
 		/obj/item/clothing/head/cone = 0.7,
 		/obj/item/contraband/poster = 1.3,
@@ -312,16 +313,24 @@
 		/obj/item/gun/custom_ka/frameF/prebuilt02 = 1
 	)
 
+/obj/random/loot/post_spawn(obj/thing)
+	if(istype(thing, /obj/item/stack/material/bronze))
+		var/obj/item/stack/bronze = thing
+		bronze.amount = 10
+		bronze.update_icon()
+
 /obj/random/telecrystals
 	name = "random telecrystals"
 	desc = "Contains a random amount of telecrystals."
 	icon_state = "coin"
-	spawnlist = list(
-		/obj/item/stack/telecrystal{amount = 10} = 0.5,
-		/obj/item/stack/telecrystal{amount = 15} = 0.4,
-		/obj/item/stack/telecrystal{amount = 20} = 0.3,
-		/obj/item/stack/telecrystal{amount = 30} = 0.2
-	)
+	spawnlist = list(/obj/item/stack/telecrystal)
+	has_postspawn = TRUE
+
+// spawn_item() picks from spawnlist uniformly, so the four amounts stay equally likely.
+/obj/random/telecrystals/post_spawn(obj/thing)
+	var/obj/item/stack/telecrystal/crystals = thing
+	crystals.amount = pick(10, 15, 20, 30)
+	crystals.update_icon()
 
 /obj/random/contraband
 	name = "random contraband"
@@ -421,17 +430,25 @@
 	name = "random valued item"
 	desc = "Contains raw valued items like phoron, gold, and money."
 	icon_state = "valuable"
+	// Three bundle entries so a bundle stays 3/5 of spawn_item()'s uniform pick,
+	// as it was with three distinct bundle types; worth/amount set in post_spawn().
 	spawnlist = list(
-		/obj/item/spacecash/bundle{worth = 5000} = 0.25,
-		/obj/item/spacecash/bundle{worth = 10000} = 0.5,
-		/obj/item/spacecash/bundle{worth = 25000} = 0.25,
-		/obj/item/stack/material/phoron{amount = 50} = 1,
-		/obj/item/stack/material/gold{amount = 50} = 1
+		/obj/item/spacecash/bundle,
+		/obj/item/spacecash/bundle,
+		/obj/item/spacecash/bundle,
+		/obj/item/stack/material/phoron,
+		/obj/item/stack/material/gold
 	)
 
 	has_postspawn = TRUE
 
 /obj/random/finances/post_spawn(var/obj/item/spawned)
+	if(istype(spawned, /obj/item/spacecash/bundle))
+		var/obj/item/spacecash/bundle/cash = spawned
+		cash.worth = pick(5000, 10000, 25000)
+	else if(istype(spawned, /obj/item/stack))
+		var/obj/item/stack/stack = spawned
+		stack.amount = 50
 	spawned.update_icon()
 
 /obj/random/barricade_materials
