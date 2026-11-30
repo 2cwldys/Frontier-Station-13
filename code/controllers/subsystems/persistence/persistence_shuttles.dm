@@ -692,6 +692,14 @@ GLOBAL_LIST_EMPTY(drydock_op_queue)
 /// returns to requiring drydocks rather than silently staying open.
 GLOBAL_VAR_INIT(drydock_legacy_stashing, FALSE)
 
+/// How many overmap tiles away from a founded drydock a ship may still be
+/// stashed, retrieved or commissioned (_drydock_site_nearby() below).
+/// Adjustable at runtime via the "View Drydocks" verb's "Set Drydock Range"
+/// option. Deliberately NOT persisted, same reasoning as
+/// drydock_legacy_stashing above -- resets to the default on reboot rather
+/// than silently staying wherever an admin last left it.
+GLOBAL_VAR_INIT(drydock_retrieve_range, 2)
+
 /// "[z]" -> list("policy" = DRYDOCK_POLICY_*, "faction_uid" = uid or null) for
 /// every drydock control console currently registered
 /// (code/modules/shuttles/drydock_console.dm). Only consulted where no faction or
@@ -754,9 +762,10 @@ GLOBAL_LIST_EMPTY(drydock_console_by_z)
 	marker.icon_state = "battlestation"
 	marker.update_icon()
 
-/// The z of a drydock site whose overmap sector is at or adjacent to
-/// (get_dist <= 1) sector, or null if none is in range. Returns the z rather than
-/// a bool because callers need it twice over: to look up the governing policy
+/// The z of a drydock site whose overmap sector is within
+/// GLOB.drydock_retrieve_range tiles of sector, or null if none is in range.
+/// Returns the z rather than a bool because callers need it twice over: to
+/// look up the governing policy
 /// (drydock_policy_for_z()), and to resolve the sector again as the placement
 /// anchor for retrieve and commission (GLOB.map_sectors["[z]"]).
 ///
@@ -780,7 +789,7 @@ GLOBAL_LIST_EMPTY(drydock_console_by_z)
 		if(!istype(site_sector))
 			continue
 		var/dist = get_dist(sector, site_sector)
-		if(dist > 1)
+		if(dist > GLOB.drydock_retrieve_range)
 			continue
 		if(isnull(best_dist) || dist < best_dist)
 			best_dist = dist
@@ -3191,7 +3200,7 @@ GLOBAL_LIST_EMPTY(drydock_console_by_z)
 				return FALSE
 			if(!retrieve_drydock_z)
 				if(user)
-					to_chat(user, SPAN_WARNING("You must be within 1 tile of a drydock to retrieve a ship."))
+					to_chat(user, SPAN_WARNING("You must be within [GLOB.drydock_retrieve_range] tile\s of a drydock to retrieve a ship."))
 				log_drydock_warning("drydockRetrieve: refused -- shuttle_id=[shuttle_id] not near a drydock (acting=[acting]).")
 				return FALSE
 			var/list/retrieve_governing = drydock_policy_for_z(retrieve_drydock_z)
@@ -3277,13 +3286,43 @@ GLOBAL_LIST_EMPTY(drydock_console_by_z)
 	// persistence_turfs.dm re-picks a saved wall's icon and needs the same
 	// stable seed the template's own Initialize() pass just used.
 	GLOB.drydock_loading_wall_hash_seed = "[shuttle_id]"
-	if(pool_z)
-		bounds = template.load_into_z(pool_z, TRUE)
-		new_z = pool_z
-	else
-		var/z_before = world.maxz
-		bounds = template.load_new_z(FALSE, TRUE)
-		new_z = z_before + 1
+	// An uncaught exception during atom Initialize()/LateInitialize() while
+	// the template's contents instantiate (e.g. the drydock-retrieve crash
+	// this was written for: a ship weapon/loader mismatch throwing mid-load,
+	// see _ship_ammo_loader.dm) propagates straight out of load_into_z()/
+	// load_new_z() -- skipping every line below unconditionally, including
+	// the drydock_loading_suffix/areas/wall_hash_seed resets and SSair.can_fire
+	// restore that the normal path relies on. Left alone, that leaked
+	// drydock_loading_suffix ("#[shuttle_id]" from THIS attempt) is still set
+	// the next time ANYTHING loads a template -- including an unrelated
+	// retrieve for a different shuttle_id -- handing that one this ship's own
+	// per-instance naming suffix instead of its own, and corrupting both
+	// ships' shuttle registry names/landmark tags in the process (exactly
+	// what looked like "two different ships are actually the same ship").
+	// Caught here and reverted the same way the !bounds failure below
+	// already does, so a mid-load crash degrades to "retrieve failed,
+	// try again" instead of silently corrupting whatever retrieve runs next.
+	try
+		if(pool_z)
+			bounds = template.load_into_z(pool_z, TRUE)
+			new_z = pool_z
+		else
+			var/z_before = world.maxz
+			bounds = template.load_new_z(FALSE, TRUE)
+			new_z = z_before + 1
+	catch(var/exception/load_e)
+		DS.stashed = TRUE // revert -- retrieve never actually happened
+		if(pool_z)
+			SSpersistence.poolReusableZ(pool_z) // hand it back, this attempt never claimed it
+		GLOB.drydock_loading_suffix = null
+		GLOB.drydock_loading_areas = list()
+		GLOB.drydock_loading_wall_hash_seed = null
+		SSair.can_fire = TRUE
+		if(user)
+			to_chat(user, SPAN_WARNING("Failed to materialize ship."))
+		log_drydock_error("drydockRetrieve: exception loading template for shuttle_id=[shuttle_id] ([load_e] at [load_e.file]:[load_e.line])[pool_z ? " (pooled z=[pool_z])" : ""].")
+		log_and_message_admins("drydockRetrieve: shuttle_id=[shuttle_id] failed mid-load ([load_e]) -- reverted to stashed, but check for an orphaned z-level.", user)
+		return FALSE
 	GLOB.drydock_loading_suffix = null
 	// Cleared only AFTER the load returns -- init_shuttles() runs inside it,
 	// and /datum/shuttle/New() reads this list to bind its own areas.
@@ -3879,7 +3918,7 @@ GLOBAL_LIST_EMPTY(drydock_console_by_z)
 			var/stash_drydock_z = _drydock_site_nearby(_drydock_ship_sector(DS))
 			if(!stash_drydock_z)
 				if(user)
-					to_chat(user, SPAN_WARNING("This ship must be within 1 tile of a drydock to be stashed."))
+					to_chat(user, SPAN_WARNING("This ship must be within [GLOB.drydock_retrieve_range] tile\s of a drydock to be stashed."))
 				log_drydock_warning("drydockStash: refused -- shuttle_id=[shuttle_id] not near a drydock (acting=[acting]).")
 				return FALSE
 			var/list/stash_governing = drydock_policy_for_z(stash_drydock_z)
