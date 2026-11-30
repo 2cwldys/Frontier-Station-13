@@ -2,15 +2,18 @@
 
 FS13 is moving from BYOND to [OpenDream](https://github.com/OpenDreamProject/OpenDream),
 an MIT-licensed reimplementation of the DM engine built on Space Station 14's
-Robust Toolbox. Players join through the SS14 launcher; no BYOND account is
-involved. BYOND's client cannot connect to an OpenDream server and vice versa,
-so during the transition the two engines run as two servers that share the
-same central database (characters, money, factions and ship schematics carry
-across).
+Robust Toolbox. Players join with the client package this repository builds
+(FS13.Login) or the Space Station 14 launcher; no BYOND account is involved.
+BYOND's client cannot connect to an OpenDream server and vice versa, so during
+the transition the two engines run as two servers that share the same central
+database (characters, money, factions and ship schematics carry across).
 
-This document is the how-to for the `opendream` branch. The decision record
-and roadmap live in the project plan; the licensing picture is in
-`THIRD_PARTY_LICENSES.md`.
+**Using it?** The guides in [`docs/opendream/`](opendream/README.md) cover
+running a server, the client package and the auth service step by step; start
+with `docs/opendream/README.md`. This document is the engineering reference for
+the `opendream` branch: how the port works, build and export details, the rules
+for DM code that compiles on both engines, and the known gaps. The licensing
+picture is in `THIRD_PARTY_LICENSES.md`.
 
 ## Layout
 

@@ -1,5 +1,8 @@
 # FS13 account service
 
+> How to run it, step by step: [`docs/opendream/ACCOUNTS.md`](../../docs/opendream/ACCOUNTS.md).
+> This README is the developer reference.
+
 Your own login server for Frontier Station 13 on OpenDream. It is the server
 side of the authentication protocol built into the engine (Robust Toolbox), the
 same one the Space Station 14 launcher and `auth.spacestation14.com` speak, so
