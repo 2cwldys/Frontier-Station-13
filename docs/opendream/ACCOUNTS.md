@@ -55,7 +55,8 @@ explains every line.
 | `STORE` | `sqlite data/auth/accounts.db` | where accounts are kept; `mariadb` keeps them in the game's database (below) |
 | `REGISTRATION` | `open` | `open`: anyone can create an account from FS13.Login. `closed`: only `auth-admin` creates accounts |
 | `UPSTREAM_SS14` | `on` | also accept Space Station 14 accounts; `off`: FS13 accounts only |
-| `TOKEN_DAYS` | `30` | how long a sign-in lasts before the password is asked again |
+| `NAME_CLASH` | `ss14` | who keeps a name that is both one of your accounts and a Space Station 14 account: `ss14` the SS14 account, `fs13` yours ([below](#space-station-14-accounts)) |
+| `TOKEN_DAYS` | `30` | how long a sign-in lasts; FS13.Login renews it whenever less than 15 days are left, so only a player away longer than that is asked for the password again |
 | `RATE_LIMIT` | `20` | failed sign-ins and registrations allowed per address per 10 minutes |
 
 ## Managing accounts
@@ -77,7 +78,9 @@ FS13.Login asks again; a player already in the game stays connected until they
 leave.
 
 Usernames are 3 to 32 characters of A-Z, 0-9 and underscore, and the username
-is the player's ckey in the game. Passwords need 8 characters or more.
+is the player's ckey in the game. Case and underscores do not count in a ckey,
+so `Bob_1` and `bob1` are one player: the second is refused as taken.
+Passwords need 8 characters or more.
 
 ## Bringing your BYOND players over
 
@@ -99,9 +102,24 @@ with the same name keeps all of it:
 With `UPSTREAM_SS14 on`, players with a Space Station 14 account join your
 server through the SS14 launcher, or with `FS13.Login --ss14`. When the game
 server asks about a player the service does not know, the service asks Space
-Station 14 and passes the answer on. A name belongs to one person only:
-registering a name that exists on Space Station 14 is refused, and so is a
-Space Station 14 player whose name is one of your accounts.
+Station 14 and passes the answer on.
+
+A name belongs to one person only, because the name is the ckey that owns the
+characters, money and ships. Registering a name that exists on Space Station 14
+is refused. A name can still be both: an account made with `auth-admin add` or
+`import-players`, or a Space Station 14 account made later. `NAME_CLASH`
+decides who keeps it:
+
+- `ss14` (the default): the Space Station 14 player gets in and owns that
+  ckey. Your account of that name is refused at sign-in, with the reason, and
+  at the door; give its player an account under another name.
+- `fs13`: your account keeps the name and the Space Station 14 player is
+  refused.
+
+Names count by ckey here too (`Bob_1` and `bob1` clash), and the service logs
+every clash. A BYOND player brought over with `import-players` whose name is
+also a Space Station 14 name loses it to that SS14 player under `ss14`; set
+`fs13` if the imported players come first.
 
 ## Where the accounts are kept
 

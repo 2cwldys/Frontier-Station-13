@@ -6,7 +6,10 @@
 // With UPSTREAM_SS14 on, players with Space Station 14 accounts keep joining through the
 // SS14 launcher: a join the service does not know is looked up on Space Station 14's auth
 // server, exactly the question the game server would have asked it directly. Both kinds of
-// account on one server, one auth.server setting, and a name can only belong to one of them.
+// account on one server, one auth.server setting, and a name (a ckey, to the game) can only
+// belong to one of them: NAME_CLASH says which. ss14, the default: a Space Station 14 account
+// keeps a name an FS13 account also has, and that FS13 account is refused at sign-in and at
+// the door. fs13: the FS13 account keeps it and the SS14 player is refused.
 //
 // The HTTP contract is the one the Space Station 14 launcher and the engine already speak:
 //
@@ -70,7 +73,7 @@ app.MapGet("/", () => Results.Text("FS13 account service"));
 
 // ---- launcher-facing: accounts and tokens ----
 
-app.MapPost("/api/auth/authenticate", (AuthenticateRequest req, HttpContext ctx) => {
+app.MapPost("/api/auth/authenticate", async (AuthenticateRequest req, HttpContext ctx) => {
     var ip = ClientIp(ctx);
     if (!limiter.Allowed(ip))
         return Results.StatusCode(StatusCodes.Status429TooManyRequests);
@@ -90,6 +93,12 @@ app.MapPost("/api/auth/authenticate", (AuthenticateRequest req, HttpContext ctx)
         log.LogInformation("Sign-in refused for locked account {Name} from {Ip}", account.Username, ip);
         return Results.Json(new AuthenticateDenyResponse(["Account locked by administrator."], "AccountLocked"), statusCode: 401);
     }
+    if (await upstream.OwnsName(account.Username)) {
+        log.LogInformation("Sign-in refused for {Name} from {Ip}: a Space Station 14 account has that name (NAME_CLASH ss14)", account.Username, ip);
+        return Results.Json(new AuthenticateDenyResponse([
+            "A Space Station 14 account has this name, and on this server it keeps it. Ask an administrator for an FS13 account under another name."],
+            "AccountLocked"), statusCode: 401);
+    }
 
     var (token, expires) = store.CreateSession(account.UserId, config.TokenLifetime);
     log.LogInformation("{Name} signed in from {Ip}", account.Username, ip);
@@ -108,7 +117,7 @@ app.MapPost("/api/auth/register", async (RegisterRequest req, HttpContext ctx) =
         problems.Add(why);
     if (string.IsNullOrEmpty(req.Password) || req.Password.Length < Accounts.MinPasswordLength)
         problems.Add($"Password must be at least {Accounts.MinPasswordLength} characters.");
-    if (problems.Count == 0 && store.FindByName(req.Username!) is not null)
+    if (problems.Count == 0 && store.FindByCkey(req.Username!) is not null)
         problems.Add("That username is taken.");
     if (problems.Count == 0 && upstream.Enabled) {
         // One name, one owner: a name that exists on Space Station 14 would let its holder and this
@@ -176,6 +185,10 @@ app.MapGet("/api/session/hasJoined", async (string? hash, Guid? userId) => {
             log.LogInformation("hasJoined: no pending join for {Name}", account.Username);
             return Results.Json(new HasJoinedResponse(false, null, null));
         }
+        if (await upstream.OwnsName(account.Username)) {
+            log.LogWarning("Refused FS13 account {Name}: a Space Station 14 account has that name (NAME_CLASH ss14)", account.Username);
+            return Results.Json(new HasJoinedResponse(false, null, null));
+        }
         log.LogInformation("{Name} joined a server", account.Username);
         return Results.Json(new HasJoinedResponse(true, account.ToQueryResponse(), new HasJoinedConnectionData([], 0.5f)));
     }
@@ -190,9 +203,17 @@ app.MapGet("/api/session/hasJoined", async (string? hash, Guid? userId) => {
     var answer = await upstream.HasJoined(hash!, userId.Value);
     if (answer is null)
         return Results.Json(new HasJoinedResponse(false, null, null));
-    if (answer is { IsValid: true, UserData: not null } && store.FindByName(answer.UserData.UserName) is not null) {
-        log.LogWarning("Refused Space Station 14 account {Name}: an FS13 account owns that name", answer.UserData.UserName);
-        return Results.Json(new HasJoinedResponse(false, null, null));
+    // One ckey, one owner: the game keys players by the name lowercased without underscores, so an FS13
+    // account with this player's ckey would share characters with it. NAME_CLASH ss14 lets this player in
+    // and refuses that FS13 account from then on; fs13 refuses this player.
+    if (answer is { IsValid: true, UserData: not null } && store.FindByCkey(answer.UserData.UserName) is { } clash) {
+        if (!config.Ss14WinsNameClash) {
+            log.LogWarning("Refused Space Station 14 account {Name}: the FS13 account {Fs13} has its ckey (NAME_CLASH fs13)", answer.UserData.UserName, clash.Username);
+            return Results.Json(new HasJoinedResponse(false, null, null));
+        }
+        upstream.Owns(clash.Username);
+        log.LogWarning("Space Station 14 account {Name} has the ckey of the FS13 account {Fs13}: the SS14 player joins, the FS13 account is refused (NAME_CLASH ss14)",
+            answer.UserData.UserName, clash.Username);
     }
     if (answer.IsValid)
         log.LogInformation("{Name} joined a server with a Space Station 14 account", answer.UserData?.UserName ?? userId.ToString());
@@ -205,9 +226,11 @@ app.MapGet("/api/query/name", async (string? name) => {
     if (string.IsNullOrEmpty(name))
         return Results.NotFound();
     var account = store.FindByName(name);
-    if (account is not null)
+    if (account is not null && !await upstream.OwnsName(account.Username))
         return Results.Json(account.ToQueryResponse());
     var remote = upstream.Enabled ? await upstream.QueryName(name) : null;
+    if (remote is null && account is not null)
+        return Results.Json(account.ToQueryResponse());
     return remote is null ? Results.NotFound() : Results.Json(remote);
 });
 
@@ -223,7 +246,7 @@ app.MapGet("/api/query/userid", async (Guid? userId) => {
 
 log.LogInformation("FS13 account service listening on {Listen}; public address {Public}; store {Store}; registration {Reg}; Space Station 14 accounts {Ss14}; {Count} accounts",
     config.Listen, config.PublicUrl, config.StoreDescription, config.RegistrationOpen ? "open" : "closed",
-    config.UpstreamSs14 ? $"accepted via {config.UpstreamSs14Url}" : "not accepted", store.Count());
+    config.UpstreamSs14 ? $"accepted via {config.UpstreamSs14Url}, NAME_CLASH {(config.Ss14WinsNameClash ? "ss14" : "fs13")}" : "not accepted", store.Count());
 app.Run();
 return 0;
 
@@ -270,6 +293,10 @@ sealed record Session(Guid UserId, DateTimeOffset Expires);
 
 static class Accounts {
     public const int MinPasswordLength = 8;
+
+    /// <summary>The game's key for a player: the name lowercased, everything but a-z, 0-9 and @ dropped (OpenDream's ckey()).</summary>
+    public static string Ckey(string name) =>
+        new(name.ToLowerInvariant().Where(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '@').ToArray());
     private static readonly Regex Name = new("^[A-Za-z0-9_]{3,32}$", RegexOptions.Compiled);
 
     /// <summary>Same alphabet the engine accepts (A-Z, 0-9, underscore), 3 to 32 characters.</summary>
@@ -379,6 +406,32 @@ sealed class Upstream(AuthConfig cfg, ILogger log) {
 
     public bool Enabled => cfg.UpstreamSs14;
 
+    private readonly ConcurrentDictionary<string, (bool Exists, DateTime When)> _names = new();
+    private readonly ConcurrentDictionary<string, bool> _owned = new();
+
+    /// <summary>
+    /// NAME_CLASH ss14: true when a Space Station 14 account has this FS13 account's name, or an SS14 player
+    /// with its ckey has joined, so the FS13 account is refused. SS14's answer is kept for an hour. When SS14
+    /// cannot be asked and nothing is known, false: an outage does not lock FS13 players out.
+    /// </summary>
+    public async Task<bool> OwnsName(string name) {
+        if (!Enabled || !cfg.Ss14WinsNameClash)
+            return false;
+        var key = name.ToLowerInvariant();
+        if (_owned.ContainsKey(key))
+            return true;
+        if (_names.TryGetValue(key, out var known) && DateTime.UtcNow - known.When < TimeSpan.FromHours(1))
+            return known.Exists;
+        var exists = await NameExists(name);
+        if (exists is null)
+            return _names.TryGetValue(key, out known) && known.Exists;
+        _names[key] = (exists.Value, DateTime.UtcNow);
+        return exists.Value;
+    }
+
+    /// <summary>An SS14 player joined with this FS13 account's ckey: the FS13 account is refused from now on.</summary>
+    public void Owns(string fs13Name) => _owned[fs13Name.ToLowerInvariant()] = true;
+
     public async Task<HasJoinedResponse?> HasJoined(string hashUrl, Guid userId) {
         try {
             using var response = await _http.GetAsync($"{cfg.UpstreamSs14Url}api/session/hasJoined?hash={Uri.EscapeDataString(hashUrl)}&userId={userId}");
@@ -435,6 +488,7 @@ sealed class AuthConfig {
     public bool RegistrationOpen { get; private set; } = true;
     public bool UpstreamSs14 { get; private set; } = true;
     public string UpstreamSs14Url { get; private set; } = "https://auth.spacestation14.com/";
+    public bool Ss14WinsNameClash { get; private set; } = true;
     public TimeSpan TokenLifetime { get; private set; } = TimeSpan.FromDays(30);
     public int RateLimit { get; private set; } = 20;
     public string RootDir { get; private set; } = Directory.GetCurrentDirectory();
@@ -492,6 +546,11 @@ sealed class AuthConfig {
                 case "REGISTRATION": cfg.RegistrationOpen = value.Equals("open", StringComparison.OrdinalIgnoreCase); break;
                 case "UPSTREAM_SS14": cfg.UpstreamSs14 = IsOn(value); break;
                 case "UPSTREAM_SS14_URL": cfg.UpstreamSs14Url = WithSlash(value); break;
+                case "NAME_CLASH": cfg.Ss14WinsNameClash = value.ToLowerInvariant() switch {
+                    "ss14" => true,
+                    "fs13" => false,
+                    _ => throw new InvalidOperationException($"authconfig: NAME_CLASH must be 'ss14' or 'fs13', not '{value}'"),
+                }; break;
                 case "TOKEN_DAYS": cfg.TokenLifetime = TimeSpan.FromDays(double.Parse(value)); break;
                 case "RATE_LIMIT": cfg.RateLimit = int.Parse(value); break;
                 default: Console.Error.WriteLine($"authconfig: unknown key {key} ignored"); break;
@@ -594,6 +653,7 @@ sealed class AccountStore(AuthConfig cfg) {
     }
 
     public Account? FindByName(string name) => FindWhere("username_lower = @v", name.ToLowerInvariant());
+    public Account? FindByCkey(string name) => FindWhere("REPLACE(username_lower, '_', '') = @v", Accounts.Ckey(name));
     public Account? FindById(Guid id) => FindWhere("user_id = @v", id.ToString());
 
     private Account? FindWhere(string where, string value) {
@@ -689,7 +749,7 @@ static class Admin {
                 if (positional.Length < 1) return Usage();
                 var name = positional[0];
                 if (!Accounts.ValidUsername(name, out var why)) return Fail(why);
-                if (store.FindByName(name) is not null) return Fail($"{name} already exists.");
+                if (store.FindByCkey(name) is { } same) return Fail($"{name} already exists as {same.Username} (one ckey, one account).");
                 var password = Cli.Value(args, "--password") ?? Passwords.Generate();
                 if (password.Length < Accounts.MinPasswordLength) return Fail($"Password must be at least {Accounts.MinPasswordLength} characters.");
                 var account = store.Create(name, Passwords.Hash(password), Cli.Value(args, "--email"));

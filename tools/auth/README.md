@@ -119,8 +119,12 @@ pointing at the gitignored `config\auth_dbconfig.txt` that `auth-db-setup`
 writes), the SQLite store lives under the gitignored `data\auth\`, and
 `export-opendream` replaces or drops every one of those files in packages.
 * With `UPSTREAM_SS14 on`, registering a name that already exists on Space
-  Station 14 is refused, and an SS14 player whose name is an FS13 account is
-  refused at the door; `auth-admin add` is the one way around it, on purpose.
+  Station 14 is refused; `auth-admin add` and `import-players` skip that check,
+  on purpose. A name that is still both (an added or imported account, or an
+  SS14 account made later) is settled by `NAME_CLASH`: `ss14` (the default)
+  lets the SS14 player in and refuses the FS13 account at sign-in and at the
+  door; `fs13` does the reverse. Names count by ckey (lowercase, underscores
+  dropped), so `Bob_1` and `bob1` clash, and every clash is logged.
 
 Passwords are stored as PBKDF2-SHA256 (600k rounds, random salt). Tokens are 32
 random bytes; only their SHA-256 is stored. Failed sign-ins are limited per

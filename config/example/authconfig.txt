@@ -43,10 +43,19 @@ REGISTRATION open
 #        server, the same question the game server would have asked it. Both
 #        kinds of account on one server, one auth.server setting. A name can
 #        only belong to one of them: registering a name that exists on SS14 is
-#        refused, and an SS14 player whose name is an FS13 account is refused.
+#        refused, and NAME_CLASH below settles a name that is still both.
 #   off  FS13 accounts only.
 UPSTREAM_SS14 on
 UPSTREAM_SS14_URL https://auth.spacestation14.com/
+
+# Who keeps a name that is both an FS13 account and a Space Station 14
+# account (an account made with auth-admin add or import-players, or an SS14
+# account made later). The name is the player's ckey, so only one of them can
+# have it. Names count by ckey: case and underscores are ignored (Bob_1 = bob1).
+#   ss14  the SS14 player joins and owns that ckey; the FS13 account of that
+#         name is refused at sign-in (told why) and at the door.
+#   fs13  the FS13 account keeps it; the SS14 player is refused.
+NAME_CLASH ss14
 
 # How long a login token stays valid. The launcher and FS13.Login refresh it.
 TOKEN_DAYS 30
