@@ -81,20 +81,27 @@ window opens. The first run asks one question, "sign in with 1) a Frontier
 Station 13 account, 2) a Space Station 14 account, 3) a new Frontier Station 13
 account", then username and password (typed hidden). The answer and the login
 token are saved in the player's profile, so later runs go straight to the game
-until the token expires (about a month, refreshed while it is used), the
-password changes, or the player runs `FS13.Login --forget`. SS14-launcher
-players never see it: the launcher has its own sign-in.
+until the token expires (`TOKEN_DAYS`, 30 days; renewed while the player keeps
+playing), the password changes, or the player runs `FS13.Login --forget`.
+SS14-launcher players never see it: the launcher has its own sign-in.
 
 1. `FS13.Login` posts the username and password to `api/auth/authenticate` on
    the chosen account server (ours, or SS14's with `--ss14`, two-factor code
-   included) and receives a token, kept in the player's profile and refreshed
-   before it expires, so the password is typed about once a month.
+   included) and receives a token, kept in the player's profile (readable by its
+   owner only on Linux) and renewed through `api/auth/refresh` whenever it has
+   less than 15 days left, so a player who plays every couple of weeks never
+   types the password again.
 2. It reads `http://<server>/info` for the game server's public key, like the
    launcher does.
-3. It starts `OpenDreamClient --launcher --connect-address <server>` with
+3. It checks what the client needs from the system: on Windows the Visual C++
+   runtime version in `client\requirements.txt` (offering Microsoft's installer),
+   on Linux the libraries `install-dependencies.sh --check` names (offering to
+   run it).
+4. It starts the client (`Robust.Client` in a package, `OpenDreamClient` in a
+   development build) with `--launcher --connect-address <server>` and
    `ROBUST_AUTH_TOKEN`, `ROBUST_AUTH_USERID`, `ROBUST_AUTH_PUBKEY` and
    `ROBUST_AUTH_SERVER` set, exactly what the launcher hands the client.
-4. During the connection handshake the client posts a one-time hash to its
+5. During the connection handshake the client posts a one-time hash to its
    account server's `api/session/join`; the game server asks **this** service's
    `api/session/hasJoined` about it. Our accounts are answered from the
    database; anyone else is looked up on Space Station 14's auth (when

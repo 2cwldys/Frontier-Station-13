@@ -101,6 +101,11 @@ function Get-OpenDreamEngineSource {
         return (Resolve-Path $env:OPENDREAM_ENGINE_DIR).Path
     }
     $engine = Join-Path $OpenDreamRepoRoot 'engine'
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        # GitHub Desktop carries a git of its own, but only for itself: other programs need Git for Windows.
+        throw ('git is needed (the engine submodule and its commit) and was not found. Install Git for Windows ' +
+               'from https://git-scm.com/download/win, or run: winget install --id Git.Git -e. Then start this again.')
+    }
     if (-not (& $complete $engine)) {
         Write-Host '>>> Fetching the engine: the engine\ submodule and its own submodules (the first time takes a few minutes)'
         # | Out-Host: git's progress belongs on the screen, not in this function's return value.

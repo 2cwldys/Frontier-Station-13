@@ -14,6 +14,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 LOG_FILE="$SCRIPT_DIR/build-opendream.log"
+. "$SCRIPT_DIR/opendream-env.sh"
 
 BUILD_ENGINE=0
 TGUI=0
@@ -32,16 +33,6 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-find_dotnet() {
-    if [ -n "${DOTNET_EXE:-}" ] && [ -x "$DOTNET_EXE" ]; then echo "$DOTNET_EXE"; return; fi
-    if [ -n "${DOTNET_ROOT:-}" ]; then
-        for candidate in "$DOTNET_ROOT/dotnet" "$DOTNET_ROOT/dotnet.exe"; do
-            if [ -x "$candidate" ]; then echo "$candidate"; return; fi
-        done
-    fi
-    command -v dotnet 2>/dev/null
-}
-
 find_engine_bin() {
     local dirs=()
     [ -n "${OPENDREAM_BIN_DIR:-}" ] && dirs+=("$OPENDREAM_BIN_DIR")
@@ -55,19 +46,13 @@ find_engine_bin() {
 
 echo "build-opendream started $(date -Iseconds)" > "$LOG_FILE"
 
-DOTNET="$(find_dotnet)"
-if [ -z "$DOTNET" ]; then
-    echo "ERROR: dotnet not found. Install the .NET SDK pinned in dependencies.sh (DOTNET_SDK_VERSION), or set DOTNET_ROOT / DOTNET_EXE."
-    exit 2
-fi
+# dotnet: the pinned SDK, installed or downloaded into .dotnet/ (opendream-env.sh).
+od_find_dotnet || exit 2
 
 # ---- 1. engine ----
 if [ "$BUILD_ENGINE" = 1 ]; then
-    ENGINE_DIR="$REPO_ROOT/engine"
-    if [ ! -f "$ENGINE_DIR/DMCompiler/DMCompiler.csproj" ]; then
-        echo "ERROR: engine/ submodule is empty. Run: git submodule update --init --recursive"
-        exit 2
-    fi
+    # The engine source: the engine/ submodule, fetched with its own submodules if missing (opendream-env.sh).
+    od_engine_source || exit 2
     for project in DMCompiler/DMCompiler.csproj OpenDreamServer/OpenDreamServer.csproj; do
         echo ">>> dotnet build $project (Release)"
         (cd "$ENGINE_DIR" && "$DOTNET" build "$project" -c Release -nodeReuse:false 2>&1 | tee -a "$LOG_FILE")
@@ -80,7 +65,7 @@ fi
 
 ENGINE_BIN="$(find_engine_bin)"
 if [ -z "$ENGINE_BIN" ]; then
-    echo "ERROR: OpenDream binaries not found. Run with --build-engine (after git submodule update --init --recursive), or set OPENDREAM_BIN_DIR to a built engine's bin folder."
+    echo "ERROR: OpenDream binaries not found. Run with --build-engine, or set OPENDREAM_BIN_DIR to a built engine's bin folder."
     exit 2
 fi
 COMPILER="$ENGINE_BIN/DMCompiler/DMCompiler.dll"

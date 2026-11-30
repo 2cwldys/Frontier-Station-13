@@ -9,17 +9,25 @@
 //              [--print-env] [--forget] [--no-update] [--update]
 //
 // Anything not given is read from fs13-login.txt beside the program (AUTH, SS14_AUTH, SERVER,
-// CLIENT, CLIENT_URL lines), then asked for. The login token is kept in the user's profile so the
-// password is asked about once a month, not once per session; --forget drops it.
+// CLIENT, CLIENT_URL lines), then asked for. The login token is kept in the user's profile and
+// renewed whenever it has less than 15 days left, so a player who plays every couple of weeks is
+// not asked for the password again; --forget drops it.
 //
 // Updates: the game's own content (icons, sounds, interface) is streamed by the server at connect,
 // so the folder a player keeps is only the engine client, which changes rarely. A server started
 // by the repository's scripts advertises the client build it belongs to as build.fork_id
-// ("fs13-<engine commit>") in /info; when that differs from client\client-version.txt and
-// fs13-login.txt names a CLIENT_URL, the new client zip is downloaded and swapped in before the
-// client starts. No launcher, no patcher.
+// ("fs13-<engine commit>") in /info; when that differs from client/client-version.txt and
+// fs13-login.txt names a CLIENT_URL, the new client archive (a zip for Windows, a tar.gz for
+// Linux) is downloaded and swapped in before the client starts. No launcher, no patcher.
+//
+// Before starting the client it checks what the client needs from the system: on Windows,
+// Microsoft's Visual C++ runtime at the version client/requirements.txt names (it offers to
+// install it); on Linux, the libraries install-dependencies.sh beside it lists. On Linux it also
+// marks the client's programs executable, keeps the saved login readable by its owner only, and
+// stays in the terminal until the game closes.
 
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -150,12 +158,17 @@ if (options.Headless)
 
 if (options.PrintEnv || client is null) {
     if (client is null)
-        Console.WriteLine("No OpenDreamClient found (client\\ beside this program, an engine checkout, or --client <path>); the login itself worked. To start a client by hand:");
+        Console.WriteLine("No OpenDreamClient found (the client folder beside this program, an engine checkout, or --client <path>); the login itself worked. To start a client by hand:");
+    var setWord = OperatingSystem.IsWindows() ? "set" : "export";
     foreach (var (key, value) in env)
-        Console.WriteLine($"set {key}={value}");
+        Console.WriteLine($"{setWord} {key}={value}");
     Console.WriteLine($"OpenDreamClient {string.Join(' ', clientArgs)}");
     return client is null ? Fail(2) : 0;
 }
+
+if (!options.Headless && !await SystemCheck.Run(http, client))
+    return Fail(4);
+ClientLocator.MakeRunnable(client);
 
 var start = ClientLocator.StartInfo(client, clientArgs);
 foreach (var (key, value) in env)
@@ -166,8 +179,12 @@ if (process is null) {
     Console.Error.WriteLine("The client did not start.");
     return Fail(3);
 }
-if (options.Headless) {
+if (options.Headless || !OperatingSystem.IsWindows()) {
+    // Linux: the client was started from this terminal and writes its log to it; staying until it
+    // closes keeps the shell prompt from coming back in the middle of the game's output.
     process.WaitForExit();
+    if (process.ExitCode != 0 && !options.Headless)
+        SystemCheck.ExplainCrash(client);
     return process.ExitCode;
 }
 return 0;
@@ -181,9 +198,9 @@ static string Ask(string prompt) {
 
 static string WithSlash(string url) => url.EndsWith('/') ? url : url + "/";
 
-/// <summary>Started by double-click, the console closes with the program: keep an error readable.</summary>
+/// <summary>Started by double-click on Windows, the console closes with the program: keep an error readable.</summary>
 static int Fail(int code) {
-    if (!Console.IsInputRedirected && !Console.IsOutputRedirected) {
+    if (OperatingSystem.IsWindows() && !Console.IsInputRedirected && !Console.IsOutputRedirected) {
         Console.WriteLine("Press Enter to close.");
         Console.ReadLine();
     }
@@ -312,7 +329,20 @@ sealed record Options(string? Auth, bool AuthFromCommandLine, string Ss14Auth, b
 }
 
 static class TokenCache {
-    private static string Path => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FS13", "login.json");
+    private static string Path => System.IO.Path.Combine(DataDir(), "FS13", "login.json");
+
+    /// <summary>
+    /// %LOCALAPPDATA% on Windows, ~/.local/share (or $XDG_DATA_HOME) on Linux. GetFolderPath returns "" for
+    /// a folder that does not exist yet, which a fresh Linux account may lack, and the login would then land
+    /// in whatever folder FS13.Login was started from: so the folder is created when it is missing.
+    /// </summary>
+    private static string DataDir() {
+        var dir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create);
+        if (!string.IsNullOrEmpty(dir))
+            return dir;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return string.IsNullOrEmpty(home) ? AppContext.BaseDirectory : System.IO.Path.Combine(home, ".local", "share");
+    }
 
     public static Login? Load() {
         try { return File.Exists(Path) ? JsonSerializer.Deserialize<Login>(File.ReadAllText(Path)) : null; }
@@ -321,7 +351,17 @@ static class TokenCache {
 
     public static void Save(Login login) {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        File.WriteAllText(Path, JsonSerializer.Serialize(login));
+        var json = JsonSerializer.Serialize(login);
+        if (OperatingSystem.IsWindows()) {
+            File.WriteAllText(Path, json);
+            return;
+        }
+        // The token signs the player in: on Linux only its owner may read it, from the moment it exists.
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using (var stream = new FileStream(Path, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, UnixCreateMode = ownerOnly }))
+        using (var writer = new StreamWriter(stream))
+            writer.Write(json);
+        File.SetUnixFileMode(Path, ownerOnly);   // a file saved by an older version keeps its mode otherwise
     }
 
     public static void Delete() {
@@ -334,19 +374,23 @@ static class ClientLocator {
     /// <summary>The client folder of a packaged download: "client" beside this program.</summary>
     public static string PackagedClientDir => Path.Combine(AppContext.BaseDirectory, "client");
 
-    /// <summary>OpenDreamClient in the packaged client folder beside this program, or in an engine checkout next to the game repo (development).</summary>
+    /// <summary>
+    /// The program a packaged client starts with, in the order to look for it. In a packaged
+    /// (FullRelease) client Robust.Client is the program; the OpenDreamClient.dll beside it is the
+    /// game's client code, loaded by Robust.Client, and has no entry point of its own.
+    /// </summary>
+    public static readonly string[] PackagedPrograms = ["Robust.Client.exe", "Robust.Client"];
+
+    /// <summary>The packaged client folder beside this program, or an engine checkout next to the game repo (development).</summary>
     public static string? Find() {
         var here = AppContext.BaseDirectory;
-        var candidates = new List<string> {
-            Path.Combine(PackagedClientDir, "OpenDreamClient.exe"),
-            Path.Combine(PackagedClientDir, "OpenDreamClient"),
-            Path.Combine(PackagedClientDir, "OpenDreamClient.dll"),
-            Path.Combine(PackagedClientDir, "Robust.Client.exe"),
-            Path.Combine(PackagedClientDir, "Robust.Client"),
+        var candidates = PackagedPrograms.Select(name => Path.Combine(PackagedClientDir, name)).ToList();
+        candidates.AddRange([
+            // a development build: OpenDreamClient is the program there
             Path.Combine(here, "OpenDreamClient.exe"),
             Path.Combine(here, "OpenDreamClient"),
             Path.Combine(here, "OpenDreamClient.dll"),
-        };
+        ]);
         var env = Environment.GetEnvironmentVariable("OPENDREAM_BIN_DIR");
         if (!string.IsNullOrEmpty(env))
             candidates.Add(Path.Combine(env, "Content.Client", "OpenDreamClient.dll"));
@@ -364,6 +408,32 @@ static class ClientLocator {
             return null;
         var marker = Path.Combine(Path.GetDirectoryName(client)!, "client-version.txt");
         return File.Exists(marker) ? File.ReadAllText(marker).Trim() : null;
+    }
+
+    /// <summary>
+    /// Linux starts a program only when its execute permission is set. The tar.gz packages keep it,
+    /// but a folder unpacked by a tool that drops permissions (or a zip made on Windows) loses it, so
+    /// set it on the client and on the embedded browser's helper process before starting them.
+    /// </summary>
+    public static void MakeRunnable(string client) {
+        if (OperatingSystem.IsWindows())
+            return;
+        var dir = Path.GetDirectoryName(client)!;
+        string[] programs = [client, Path.Combine(dir, "Robust.Client"), Path.Combine(dir, "Robust.Client.WebView")];
+        foreach (var path in programs.Distinct()) {
+            if (path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+                continue;
+            try {
+                var mode = File.GetUnixFileMode(path);
+                var wanted = mode | UnixFileMode.UserExecute
+                    | ((mode & UnixFileMode.GroupRead) != 0 ? UnixFileMode.GroupExecute : UnixFileMode.None)
+                    | ((mode & UnixFileMode.OtherRead) != 0 ? UnixFileMode.OtherExecute : UnixFileMode.None);
+                if (wanted != mode)
+                    File.SetUnixFileMode(path, wanted);
+            } catch (Exception e) when (e is IOException or UnauthorizedAccessException) {
+                Console.Error.WriteLine($"Cannot mark {path} executable ({e.Message}); run: chmod +x \"{path}\"");
+            }
+        }
     }
 
     public static ProcessStartInfo StartInfo(string client, List<string> clientArgs) {
@@ -389,31 +459,31 @@ static class ClientLocator {
     }
 }
 
-/// <summary>Replaces the packaged client folder with the zip the server was built for.</summary>
+/// <summary>Replaces the packaged client folder with the archive the server was built for.</summary>
 static class ClientUpdater {
     public static async Task<string?> Install(HttpClient http, string url, string version) {
         var target = ClientLocator.PackagedClientDir;
         var staging = target + ".new";
         var previous = target + ".old";
-        var zip = Path.Combine(Path.GetTempPath(), $"fs13-client-{Guid.NewGuid():N}.zip");
+        var archive = Path.Combine(Path.GetTempPath(), $"fs13-client-{Guid.NewGuid():N}.download");
         try {
             using (var download = new HttpClient { Timeout = TimeSpan.FromMinutes(10) }) {
                 using var response = await download.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
                 response.EnsureSuccessStatusCode();
-                await using var file = File.Create(zip);
+                await using var file = File.Create(archive);
                 await response.Content.CopyToAsync(file);
             }
             if (Directory.Exists(staging))
                 Directory.Delete(staging, true);
-            ZipFile.ExtractToDirectory(zip, staging);
-            // The zip holds either the client files directly or a single top folder (client/) around them.
+            Extract(archive, staging);
+            // The archive holds either the client files directly or a single top folder (client/) around them.
             var root = staging;
             var entries = Directory.GetFileSystemEntries(staging);
             if (entries.Length == 1 && Directory.Exists(entries[0]))
                 root = entries[0];
-            var exe = new[] { "OpenDreamClient.exe", "OpenDreamClient", "OpenDreamClient.dll", "Robust.Client.exe", "Robust.Client" }.Select(n => Path.Combine(root, n)).FirstOrDefault(File.Exists);
+            var exe = ClientLocator.PackagedPrograms.Select(n => Path.Combine(root, n)).FirstOrDefault(File.Exists);
             if (exe is null) {
-                Console.Error.WriteLine("The downloaded zip has no OpenDreamClient in it.");
+                Console.Error.WriteLine("The downloaded update has no client program in it.");
                 return null;
             }
             if (!File.Exists(Path.Combine(root, "client-version.txt")))
@@ -434,8 +504,179 @@ static class ClientUpdater {
             Console.Error.WriteLine($"Client update failed: {e.Message}");
             return null;
         } finally {
-            if (File.Exists(zip))
-                File.Delete(zip);
+            if (File.Exists(archive))
+                File.Delete(archive);
         }
+    }
+
+    /// <summary>
+    /// A zip (the Windows packages) or a tar.gz (the Linux packages, whose entries carry the execute
+    /// permission the client's programs need), told apart by the gzip signature.
+    /// </summary>
+    private static void Extract(string archive, string destination) {
+        Directory.CreateDirectory(destination);
+        using var stream = File.OpenRead(archive);
+        var gzip = stream.ReadByte() == 0x1F && stream.ReadByte() == 0x8B;
+        stream.Position = 0;
+        if (gzip) {
+            using var tar = new GZipStream(stream, CompressionMode.Decompress);
+            TarFile.ExtractToDirectory(tar, destination, overwriteFiles: true);
+        } else {
+            ZipFile.ExtractToDirectory(stream, destination);
+        }
+    }
+}
+
+/// <summary>
+/// What the client needs from the system, checked before it starts. Windows: Microsoft's Visual C++
+/// runtime, which the engine's native libraries (SDL3, OpenAL, FreeType, ...) are linked against, at
+/// least the version client/requirements.txt names (VCRUNTIME, written by make-client-package from
+/// the libraries' toolset); it offers to install it. Linux: the libraries install-dependencies.sh
+/// beside this program lists; it offers to run that script.
+/// </summary>
+static class SystemCheck {
+    private const string VcRedistUrl = "https://aka.ms/vs/17/release/vc_redist.x64.exe";
+
+    /// <summary>False when the player chose not to start the game.</summary>
+    public static async Task<bool> Run(HttpClient http, string client) {
+        try {
+            if (OperatingSystem.IsWindows())
+                return await CheckVcRuntime(client);
+            if (OperatingSystem.IsLinux())
+                return CheckLinuxLibraries();
+        } catch (Exception e) {
+            Console.Error.WriteLine($"Could not check the system for the game's requirements ({e.Message}); starting anyway.");
+        }
+        return true;
+    }
+
+    /// <summary>After the client exited with an error: the usual cause on Linux.</summary>
+    public static void ExplainCrash(string client) {
+        Console.Error.WriteLine("The game closed with an error. If the lines above name a missing library (a .so file),");
+        Console.Error.WriteLine("run ./install-dependencies.sh beside FS13.Login, then start FS13.Login again.");
+    }
+
+    // ---- Windows: Visual C++ runtime ----
+
+    private static async Task<bool> CheckVcRuntime(string client) {
+        var required = Requirement(client, "VCRUNTIME");
+        if (required is null || !Version.TryParse(required, out var minimum))
+            return true;
+        var installed = VcRuntimeVersion();
+        if (installed is not null && installed >= minimum)
+            return true;
+
+        Console.WriteLine();
+        Console.WriteLine(installed is null
+            ? $"The game needs Microsoft's Visual C++ Redistributable (x64), {minimum} or newer, and it is not installed."
+            : $"The game needs Microsoft's Visual C++ Redistributable (x64), {minimum} or newer; this PC has {installed}.");
+        if (Console.IsInputRedirected) {
+            Console.WriteLine($"Install it from {VcRedistUrl}");
+            return true;
+        }
+        var answer = Prompt("Download it from Microsoft and install it now? Windows asks for permission first. (Y/n)");
+        if (answer.Length > 0 && !answer.StartsWith('y') && !answer.StartsWith('Y')) {
+            Console.WriteLine($"Starting without it. If the game does not open, install {VcRedistUrl}");
+            return true;
+        }
+
+        var installer = Path.Combine(Path.GetTempPath(), $"vc_redist-{Guid.NewGuid():N}.x64.exe");
+        try {
+            Console.WriteLine($"Downloading {VcRedistUrl}");
+            using (var download = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
+            using (var response = await download.GetAsync(VcRedistUrl, HttpCompletionOption.ResponseHeadersRead)) {
+                response.EnsureSuccessStatusCode();
+                await using var file = File.Create(installer);
+                await response.Content.CopyToAsync(file);
+            }
+            // "runas" brings up the Windows permission prompt; /passive shows Microsoft's progress window only.
+            using var setup = Process.Start(new ProcessStartInfo(installer, "/install /passive /norestart") { UseShellExecute = true, Verb = "runas" });
+            setup?.WaitForExit();
+            // 0 installed, 3010 installed (restart pending), 1638 a newer version was already there.
+            var code = setup?.ExitCode ?? -1;
+            installed = VcRuntimeVersion();
+            if (installed is not null && installed >= minimum)
+                Console.WriteLine($"Visual C++ Redistributable {installed} installed.");
+            else
+                Console.WriteLine($"The installer ended with code {code} and the runtime is still missing; install it by hand: {VcRedistUrl}");
+        } catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) {
+            Console.WriteLine($"Installation cancelled. If the game does not open, install {VcRedistUrl}");
+        } catch (Exception e) {
+            Console.WriteLine($"Installing it failed ({e.Message}); install it by hand: {VcRedistUrl}");
+        } finally {
+            try { File.Delete(installer); } catch (Exception) { }
+        }
+        return true;
+    }
+
+    /// <summary>The oldest of the runtime's DLLs in System32, which is where the client loads them from; null if one is missing.</summary>
+    private static Version? VcRuntimeVersion() {
+        Version? oldest = null;
+        foreach (var dll in new[] { "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll" }) {
+            var path = Path.Combine(Environment.SystemDirectory, dll);
+            if (!File.Exists(path))
+                return null;
+            var info = FileVersionInfo.GetVersionInfo(path);
+            var version = new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart);
+            if (oldest is null || version < oldest)
+                oldest = version;
+        }
+        return oldest;
+    }
+
+    /// <summary>A "KEY value" line of requirements.txt beside the client, which make-client-package writes.</summary>
+    private static string? Requirement(string client, string key) {
+        var path = Path.Combine(Path.GetDirectoryName(client)!, "requirements.txt");
+        if (!File.Exists(path))
+            return null;
+        foreach (var raw in File.ReadAllLines(path)) {
+            var line = raw.Trim();
+            if (line.StartsWith(key + " ", StringComparison.OrdinalIgnoreCase))
+                return line[(key.Length + 1)..].Trim();
+        }
+        return null;
+    }
+
+    // ---- Linux: system libraries ----
+
+    private static bool CheckLinuxLibraries() {
+        var script = Path.Combine(AppContext.BaseDirectory, "install-dependencies.sh");
+        if (!File.Exists(script))
+            return true;
+        var (code, report) = RunScript(script, "--check", capture: true);
+        if (code != 1)
+            return true;   // 0: everything there; anything else: the script could not tell
+
+        Console.WriteLine();
+        Console.Write(report);
+        if (Console.IsInputRedirected) {
+            Console.WriteLine("Install them with ./install-dependencies.sh beside FS13.Login.");
+            return true;
+        }
+        var answer = Prompt("Install them now? This runs ./install-dependencies.sh, which asks for your password (sudo). (Y/n)");
+        if (answer.Length == 0 || answer.StartsWith('y') || answer.StartsWith('Y')) {
+            RunScript(script, null, capture: false);
+            if (RunScript(script, "--check", capture: true).Code == 0)
+                return true;
+            Console.WriteLine("Some libraries are still missing (see above).");
+        }
+        answer = Prompt("Start the game anyway? (y/N)");
+        return answer.StartsWith('y') || answer.StartsWith('Y');
+    }
+
+    private static (int Code, string Output) RunScript(string script, string? argument, bool capture) {
+        var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, RedirectStandardOutput = capture };
+        start.ArgumentList.Add(script);
+        if (argument is not null)
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var output = capture ? process.StandardOutput.ReadToEnd() : "";
+        process.WaitForExit();
+        return (process.ExitCode, output);
+    }
+
+    private static string Prompt(string text) {
+        Console.Write($"{text}: ");
+        return Console.ReadLine()?.Trim() ?? "";
     }
 }

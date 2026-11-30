@@ -123,8 +123,9 @@ Windows paths are shown, every script has a `.sh` twin.
    has printed "Initializations complete". The server log line
    `Approved ... with username <name>` is the proof.
 8. **Give players the client**: `scripts\opendream\make-client-package.bat` builds
-   `dist\fs13-client-win-x64.zip`; send players that zip. See "Players" below for
-   its options. **Package the server for another machine**:
+   `dist\fs13-client-win-x64.zip` and `dist\fs13-client-linux-x64.tar.gz` in one
+   run; send players the one for their system. See "Players" below for its
+   options. **Package the server for another machine**:
    `scripts\opendream\export-opendream.bat` builds `dist\fs13-server-win-x64\`, described
    under "Exporting"; its `start-server.bat` has an `AUTH_SERVER` line to fill in.
 
@@ -143,7 +144,7 @@ Every row is made by a script in `scripts\`, and none of it is tracked by git.
 | Engine source | any engine-building script, once | `engine\` (submodule) with its `RobustToolbox\` | building only, never shipped |
 | Engine: compiler, server, development client | `scripts\opendream\build-opendream.bat -BuildEngine` | `engine\bin\` | running a server from this checkout |
 | Compiled game, OpenDream's `aurorastation.dmb` | `scripts\opendream\build-opendream.bat` | `aurorastation.json` beside `aurorastation.dme` | what the server loads |
-| **Player download** | `scripts\opendream\make-client-package.bat` | **`dist\fs13-client-win-x64.zip`**, its unzipped folder, `dist\fs13-client-update-win-x64.zip` | **the zip is what you give players** |
+| **Player downloads** | `scripts\opendream\make-client-package.bat` (Windows and Linux in one run) | **`dist\fs13-client-win-x64.zip`** and **`dist\fs13-client-linux-x64.tar.gz`**, their unpacked folders, `dist\fs13-client-update-win-x64.zip` and `dist\fs13-client-update-linux-x64.tar.gz` | **the zip and the tar.gz are what you give players** |
 | Server package for another machine | `scripts\opendream\export-opendream.bat` | `dist\fs13-server-win-x64\` | copying to a host |
 | Account service and FS13.Login, development builds | `scripts\opendream\auth-server.bat` | `tools\auth\bin\` | running the account service here |
 | BYOND build, unchanged | your usual BYOND build | `aurorastation.dmb`, `aurorastation.rsc` | the live BYOND server |
@@ -340,19 +341,29 @@ engine fork changes. Two ways to get it:
    `-GameServer your.address:1212` (players are not asked for it),
    `-AuthUrl https://<account service>/` (default: `PUBLIC_URL` of
    `config\authconfig.txt`; it must be an address players can reach),
-   `-ClientUrl <address of the update zip>` (turns on automatic client updates),
-   `-Platform linux-x64` (a Linux download instead).
-2. Send players `dist\fs13-client-win-x64.zip` (about 230 MB): Discord, a GitHub release,
-   a website. They unzip it and run `FS13.Login.exe`. Nothing to install: the
-   game client and the .NET runtime are inside.
+   `-ClientUrl <folder the update archives are hosted in, ending in />` (turns on
+   automatic client updates), `-Platform win-x64` or `-Platform linux-x64` (one
+   package only; the default builds both from the same engine build).
+2. Send players `dist\fs13-client-win-x64.zip` (Windows, about 230 MB) or
+   `dist\fs13-client-linux-x64.tar.gz` (Linux, about 220 MB): Discord, a GitHub
+   release, a website. Windows players unzip it and run `FS13.Login.exe`; Linux
+   players unpack it with `tar xzf` and run `./FS13.Login` in a terminal. Nothing
+   to install: the game client and the .NET runtime are inside. FS13.Login checks
+   what the client needs from the system first (the Visual C++ runtime on
+   Windows, the distribution's libraries on Linux through
+   `install-dependencies.sh`) and offers to install it (CLIENT.md).
 3. Build a new package only when the engine fork changes or one of the
    addresses changes. Game updates need no new package: the server sends the
    game content at every connect.
 
-Inside the zip: `FS13.Login.exe`, `fs13-login.txt` (the addresses), `README.txt`
-for players, and `client\`, the game client with the embedded Chromium that
-`browse()` and tgui windows need. `dist\fs13-client-update-win-x64.zip` (about 200 MB) is
-`client\` alone: host it at the `-ClientUrl` address (a GitHub release asset
+Inside a package: `FS13.Login.exe` (Linux: `FS13.Login` and
+`install-dependencies.sh`), `fs13-login.txt` (the addresses), `README.txt` for
+players, and `client\`, the game client with the embedded Chromium that
+`browse()` and tgui windows need, and `client\requirements.txt`, what FS13.Login
+checks first. The Linux archives are tar.gz because a tar.gz keeps the programs'
+execute permission. `dist\fs13-client-update-win-x64.zip` and
+`dist\fs13-client-update-linux-x64.tar.gz` (about 200 MB each) are `client\` alone:
+host them in the `-ClientUrl` folder (a GitHub release asset
 works, `releases/latest/download/<name>` is a stable address) and FS13.Login
 swaps the client by itself whenever the server's `build.fork_id`
 (`fs13-<engine commit>`) differs from the player's `client\client-version.txt`.
@@ -399,12 +410,12 @@ What that means for FS13, whose persistence is keyed entirely by ckey:
   scripts\opendream\auth-server.ps1                                   # the account service (port 5580)
   scripts\opendream\run-opendream.ps1 -AuthServer own -NoLocalBypass  # the game server verifies against it
   scripts\opendream\auth-admin.ps1 import-players                     # existing ckeys become accounts
-  scripts\opendream\make-client-package.bat                          # the player download: dist\fs13-client-win-x64.zip
+  scripts\opendream\make-client-package.bat                          # the player downloads: dist\fs13-client-win-x64.zip, dist\fs13-client-linux-x64.tar.gz
   ```
 
   Three lines in `config\authconfig.txt` decide the rest: `STORE mariadb` puts
   the accounts in the game's own database (read from `config\dbconfig.txt`,
-  tables `auth_accounts`/`auth_sessions` beside the persistence tables, one
+  tables `auth_accounts`/`auth_sessions`/`auth_ss14_claims` beside the persistence tables, one
   backup); `UPSTREAM_SS14 on` lets Space Station 14 accounts join the same
   server through the SS14 launcher, because a join our service does not know is
   checked against SS14's auth server and its answer passed through (both kinds

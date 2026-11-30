@@ -10,6 +10,7 @@
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+. "$SCRIPT_DIR/opendream-env.sh"
 BUILD=0
 NO_RUN=0
 CONFIG="$REPO_ROOT/config/authconfig.txt"
@@ -23,21 +24,8 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-find_dotnet() {
-    if [ -n "${DOTNET_EXE:-}" ] && [ -x "$DOTNET_EXE" ]; then echo "$DOTNET_EXE"; return; fi
-    if [ -n "${DOTNET_ROOT:-}" ]; then
-        for candidate in "$DOTNET_ROOT/dotnet" "$DOTNET_ROOT/dotnet.exe"; do
-            if [ -x "$candidate" ]; then echo "$candidate"; return; fi
-        done
-    fi
-    command -v dotnet 2>/dev/null
-}
-
-DOTNET="$(find_dotnet)"
-if [ -z "$DOTNET" ]; then
-    echo "ERROR: dotnet not found. Install the .NET SDK pinned in dependencies.sh (DOTNET_SDK_VERSION), or set DOTNET_ROOT / DOTNET_EXE."
-    exit 2
-fi
+# dotnet: the pinned SDK, installed or downloaded into .dotnet/ (opendream-env.sh).
+od_find_dotnet || exit 2
 
 AUTH_DLL="$REPO_ROOT/tools/auth/bin/FS13.Auth/FS13.Auth.dll"
 if [ "$BUILD" -eq 1 ] || [ ! -f "$AUTH_DLL" ]; then
