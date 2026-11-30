@@ -100,6 +100,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "building the client failed (dotnet publish exit $LASTEXITCODE)" }
     }
     finally { Pop-Location }
+    # Robust.Client.exe is the program players start. With the .NET runtime in the same folder, .NET's
+    # launcher only treats it as an app when a deps file named after it sits beside it; without one it
+    # reads the first argument as the app to run. The client project's deps file lists everything here.
+    $clientDeps = Join-Path $clientTree 'Robust.Client.deps.json'
+    if (-not (Test-Path $clientDeps)) { Copy-Item (Join-Path $clientTree 'OpenDreamClient.deps.json') $clientDeps }
+
     # A runtime-specific publish also leaves bin\Content.Client\<platform>\ behind; a client run from
     # the engine checkout would then find its assemblies twice and refuse to start.
     $leftover = Join-Path $engineSrc "bin\Content.Client\$Platform"
