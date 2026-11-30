@@ -1,5 +1,7 @@
 /client/verb/update_ping(time as num)
+#ifndef OPENDREAM // 'set instant' is a BYOND-only verb setting
 	set instant = TRUE
+#endif
 	set name = ".update_ping"
 	var/ping = pingfromtime(time)
 	lastping = ping
@@ -12,7 +14,9 @@
 	return ((world.time+world.tick_lag*TICK_USAGE_REAL/100)-time)*100
 
 /client/verb/display_ping(time as num)
+#ifndef OPENDREAM
 	set instant = TRUE
+#endif
 	set name = ".display_ping"
 	to_chat(src, SPAN_NOTICE("Round trip ping took [round(pingfromtime(time),1)]ms"))
 

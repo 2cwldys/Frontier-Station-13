@@ -181,8 +181,11 @@
 		loc = null
 		var/area/old_area = get_area(oldloc)
 		if(isturf(oldloc)) //This checked if it's a multitile, which i have no clue what would be here, so just check for turf
+			// loc is already null here, so BYOND's locs is empty; OpenDream's yields a
+			// single null entry instead. Skip it so both engines behave the same.
 			for(var/atom/old_loc as anything in locs)
-				old_loc.Exited(src, NONE)
+				if(old_loc)
+					old_loc.Exited(src, NONE)
 		else
 			oldloc.Exited(src, NONE)
 

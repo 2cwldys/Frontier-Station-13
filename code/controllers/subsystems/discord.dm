@@ -363,7 +363,9 @@ SUBSYSTEM_DEF(discord)
 /datum/controller/subsystem/discord/proc/post_webhook_event(var/tag, var/list/data)
 	SHOULD_NOT_SLEEP(TRUE)
 	var/escape_text
-	if(GLOB.evacuation_controller.evacuation_type == TRANSFER_EMERGENCY)
+	// Null until SSevac creates it -- the startup hooks' log_admin() calls land
+	// here before that, and dereferencing it then was a runtime on every boot.
+	if(GLOB.evacuation_controller?.evacuation_type == TRANSFER_EMERGENCY)
 		escape_text = "escaped"
 	else
 		escape_text = "transferred"

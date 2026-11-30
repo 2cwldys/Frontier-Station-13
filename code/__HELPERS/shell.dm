@@ -38,10 +38,17 @@
 		var/shelleo_id = "[GLOB.round_id]_[shelleo_counter]"
 		out_file = "[SHELLEO_NAME][shelleo_id][SHELLEO_OUT]"
 		err_file = "[SHELLEO_NAME][shelleo_id][SHELLEO_ERR]"
+#ifdef OPENDREAM
+		// shell() does not exist in OpenDream; report "could not run" the same
+		// way a failed spawn does, and let the callers' existing handling of a
+		// null exit code take it from there.
+		errorcode = null
+#else
 		if(world.system_type == UNIX)
 			errorcode = shell("[interpreter] \"[replacetext(command, "\"", "\\\"")]\" > [out_file] 2> [err_file]")
 		else
 			errorcode = shell("[interpreter] \"[command]\" > [out_file] 2> [err_file]")
+#endif
 		if(fexists(out_file))
 			stdout = file2text(out_file)
 			fdel(out_file)

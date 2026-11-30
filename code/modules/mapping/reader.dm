@@ -72,8 +72,14 @@ GLOBAL_DATUM_INIT(_preloader, /dmm_suite/preloader, new)
 		// Except when measuring; i don't give a shit about bapi when measuring the map size,
 		// if you're changing the map size from bapi you're stupid and deserve it not to work,
 		// and i'm not slowing down the whole initialization by a third just for this possibility
+		// bapi is a byondapi library: under OpenDream the call_ext() to it
+		// runtimes instead of returning null, which would abort the whole map
+		// load before the file2text() fallback below ever ran. The fallback is
+		// the only path there.
+#ifndef OPENDREAM
 		if(!measureOnly)
 			tfile = bapi_read_dmm_file(tfilepath)
+#endif
 		// if bapi for whatever reason fails and returns null, or we're measuring
 		// try to load it the old dm way instead
 		if(!tfile)

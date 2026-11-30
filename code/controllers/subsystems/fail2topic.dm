@@ -89,7 +89,11 @@ SUBSYSTEM_DEF(fail2topic)
 	fail_counts -= ip
 	rate_limiting -= ip
 
+#ifdef OPENDREAM
+	. = null // shell() does not exist in OpenDream -- logged as "failed to invoke" below
+#else
 	. = shell("netsh advfirewall firewall add rule name=\"[GLOB.config.fail2topic_rule_name]\" dir=in interface=any action=block remoteip=[ip]")
+#endif
 
 	if (.)
 		log_subsystem_fail2topic("Failed to ban [ip]. Exit code: [.].")
@@ -104,7 +108,11 @@ SUBSYSTEM_DEF(fail2topic)
 
 	active_bans = list()
 
+#ifdef OPENDREAM
+	. = null // shell() does not exist in OpenDream -- logged as "failed to invoke" below
+#else
 	. = shell("netsh advfirewall firewall delete rule name=\"[GLOB.config.fail2topic_rule_name]\"")
+#endif
 
 	if (.)
 		log_subsystem_fail2topic("Failed to drop firewall rule. Exit code: [.].")

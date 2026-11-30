@@ -19,6 +19,17 @@
 /* This comment bypasses grep checks */ /var/__rust_g
 
 /proc/__detect_rust_g()
+#ifdef OPENDREAM
+	// OpenDream is a 64-bit runtime and cannot load the 32-bit rust_g.dll /
+	// librust_g.so that BYOND needs. Same file names upstream rust_g uses for
+	// its 64-bit builds, kept side by side with the 32-bit ones so a single
+	// checkout serves both engines.
+	if (world.system_type == UNIX)
+		if (fexists("./librust_g64.so"))
+			return __rust_g = "./librust_g64.so"
+		return __rust_g = "librust_g64.so"
+	return __rust_g = "rust_g64.dll"
+#endif
 	if (world.system_type == UNIX)
 		if (fexists("./librust_g.so"))
 			// No need for LD_LIBRARY_PATH badness.

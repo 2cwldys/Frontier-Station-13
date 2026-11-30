@@ -159,7 +159,12 @@ SUBSYSTEM_DEF(atlas)
 
 /datum/controller/subsystem/atlas/Initialize(timeofday)
 	// Quick sanity check.
+#ifdef OPENDREAM
+	// OpenDream leaves maxz unset (0) until the first map loads, where BYOND reports 1.
+	if (world.maxx != WORLD_MIN_SIZE || world.maxy != WORLD_MIN_SIZE || world.maxz > 1)
+#else
 	if (world.maxx != WORLD_MIN_SIZE || world.maxy != WORLD_MIN_SIZE || world.maxz != 1)
+#endif
 		stack_trace(SPAN_WARNING("WARNING: Suspected pre-compiled map: things may break horribly!"))
 		log_subsystem_atlas("-- WARNING: Suspected pre-compiled map! --")
 

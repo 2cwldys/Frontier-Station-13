@@ -625,34 +625,36 @@ GLOBAL_LIST_EMPTY(hub_distress_last_called)
  * separate from the offense-tracking cooldown above. Admin chat gets the
  * same unconditional JMP-linked escalation a normal offense does.
  */
-/proc/zone_security_record_distress(mob/caller)
-	if(!caller || !caller.ckey)
+// "caller" is a reserved built-in name under OpenDream's compiler (hard
+// error OD2000), so the parameter can't carry that name.
+/proc/zone_security_record_distress(mob/distressed)
+	if(!distressed || !distressed.ckey)
 		return FALSE
 	// Hub law only applies in highsec -- no distress line to Hub police from
 	// medsec (factions enforce their own laws) or nullsec (no laws at all).
-	if(zone_security_get(caller.z) != ZONE_HIGHSEC)
+	if(zone_security_get(distressed.z) != ZONE_HIGHSEC)
 		return FALSE
-	var/last = GLOB.hub_distress_last_called[caller.ckey]
+	var/last = GLOB.hub_distress_last_called[distressed.ckey]
 	if(last && (world.time - last) < DISTRESS_CALL_COOLDOWN)
 		return FALSE
-	GLOB.hub_distress_last_called[caller.ckey] = world.time
-	var/area/A = get_area(caller)
-	message_admins("<span class='danger'>DISTRESS CALL:</span> [key_name(caller)] requests Hub security in [A ? A.name : "unknown location"] (<a href='byond://?_src_=holder;adminplayerobservecoodjump=1;X=[caller.x];Y=[caller.y];Z=[caller.z]'>JMP</a>)")
-	log_game("[key_name(caller)] sent a First Responder distress call at ([caller.x],[caller.y],[caller.z]).")
+	GLOB.hub_distress_last_called[distressed.ckey] = world.time
+	var/area/A = get_area(distressed)
+	message_admins("<span class='danger'>DISTRESS CALL:</span> [key_name(distressed)] requests Hub security in [A ? A.name : "unknown location"] (<a href='byond://?_src_=holder;adminplayerobservecoodjump=1;X=[distressed.x];Y=[distressed.y];Z=[distressed.z]'>JMP</a>)")
+	log_game("[key_name(distressed)] sent a First Responder distress call at ([distressed.x],[distressed.y],[distressed.z]).")
 	GLOB.highsec_offense_log += list(list(
-		"name" = "[caller.name] (distress call)",
-		"ref"  = WEAKREF(caller),
-		"x"    = caller.x,
-		"y"    = caller.y,
-		"z"    = caller.z,
+		"name" = "[distressed.name] (distress call)",
+		"ref"  = WEAKREF(distressed),
+		"x"    = distressed.x,
+		"y"    = distressed.y,
+		"z"    = distressed.z,
 		"time" = world.time,
 		"type" = "distress"
 	))
 	if(length(GLOB.highsec_offense_log) > HIGHSEC_OFFENSE_LOG_MAX)
 		GLOB.highsec_offense_log.Cut(1, 2)
 	// Same PDA-beep alert path a normal offense uses (zone_security_alert_responders below).
-	zone_security_alert_responders(caller, caller, "DISTRESS CALL: [caller.name] requests Hub security in [A ? A.name : "unknown location"]! Open First Responder to respond.")
-	log_law_enforcement("[caller.real_name || caller.name] requests Hub security in [A ? A.name : "unknown location"].", "Distress call")
+	zone_security_alert_responders(distressed, distressed, "DISTRESS CALL: [distressed.name] requests Hub security in [A ? A.name : "unknown location"]! Open First Responder to respond.")
+	log_law_enforcement("[distressed.real_name || distressed.name] requests Hub security in [A ? A.name : "unknown location"].", "Distress call")
 	return TRUE
 
 /// ckey -> world.time of their last recorded death emergency. Separate from

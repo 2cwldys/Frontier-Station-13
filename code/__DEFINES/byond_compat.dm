@@ -9,6 +9,14 @@
 #error You need version 516.1688 or higher
 #endif
 
+#ifdef OPENDREAM
+// OpenDream strings are UTF-16 and already indexed by character, so BYOND's
+// byte-vs-character regex variants collapse into the plain ones there
+// (/regex.Find_char() and /regex.Replace_char() are not implemented).
+#define Find_char Find
+#define Replace_char Replace
+#endif
+
 // So we want to have compile time guarantees these methods exist on local type
 // We use wrappers for this in case some part of the api ever changes, and to make their function more clear
 // For the record: GLOBAL_VERB_REF would be useless as verbs can't be global.

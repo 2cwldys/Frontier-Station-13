@@ -6,4 +6,9 @@
 
 	var/command = GLOB.config.python_path + " " + script + " " + arguments
 
+#ifdef OPENDREAM
+	// shell() does not exist in OpenDream; external scripts cannot be run.
+	return null
+#else
 	return shell(command)
+#endif

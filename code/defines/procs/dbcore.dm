@@ -31,6 +31,28 @@
 #define BLOB		14
 // TODO: Investigate more recent type additions and see if I can handle them. - Nadrew
 
+#ifdef OPENDREAM
+// BYOND's built-in MySQL client (the _dm_db_* procs) does not exist in
+// OpenDream. The legacy /DBConnection below is only still around for the
+// handful of callers that go through GLOB.dbcon/establish_db_connection(),
+// every one of which already treats a failed connection as "no database"
+// -- so under OpenDream each call simply reports failure instead of
+// compiling against a proc the runtime cannot provide. All live
+// persistence goes through SSdbcore/SScentraldb on rust_g's sql_* calls.
+#define _dm_db_new_con(args...) (null)
+#define _dm_db_connect(args...) (FALSE)
+#define _dm_db_close(args...) (null)
+#define _dm_db_is_connected(args...) (FALSE)
+#define _dm_db_quote(args...) (null)
+#define _dm_db_error_msg(args...) ("OpenDream: BYOND's native MySQL client is not available")
+#define _dm_db_new_query(args...) (null)
+#define _dm_db_execute(args...) (FALSE)
+#define _dm_db_next_row(args...) (null)
+#define _dm_db_rows_affected(args...) (0)
+#define _dm_db_row_count(args...) (0)
+#define _dm_db_columns(args...) (null)
+#endif
+
 /DBConnection
 	var/_db_con // This variable contains a reference to the actual database connection.
 	var/con_dbi // This variable is a string containing the DBI MySQL requires.

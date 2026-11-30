@@ -34,21 +34,31 @@ SUBSYSTEM_DEF(profiler)
 /datum/controller/subsystem/profiler/fire()
 	DumpFile()
 
+// world.Profile() is BYOND's built-in profiler and does not exist in
+// OpenDream (which ships its own profiler/debugger instead), so every call
+// below is compiled out there; the subsystem then just has nothing to dump.
 /datum/controller/subsystem/profiler/Shutdown()
+#ifndef OPENDREAM
 	if(GLOB.config.profiler_is_enabled)
 		DumpFile(allow_yield = FALSE)
 		world.Profile(PROFILE_CLEAR, type = "sendmaps")
+#endif
 	return ..()
 
 /datum/controller/subsystem/profiler/proc/StartProfiling()
+#ifndef OPENDREAM
 	world.Profile(PROFILE_START)
 	world.Profile(PROFILE_START, type = "sendmaps")
+#endif
 
 /datum/controller/subsystem/profiler/proc/StopProfiling()
+#ifndef OPENDREAM
 	world.Profile(PROFILE_STOP)
 	world.Profile(PROFILE_STOP, type = "sendmaps")
+#endif
 
 /datum/controller/subsystem/profiler/proc/DumpFile(allow_yield = TRUE)
+#ifndef OPENDREAM
 	var/timer = TICK_USAGE_REAL
 	var/current_profile_data = world.Profile(PROFILE_REFRESH, format = "json")
 	var/current_sendmaps_data = world.Profile(PROFILE_REFRESH, type = "sendmaps", format="json")
@@ -74,6 +84,7 @@ SUBSYSTEM_DEF(profiler)
 
 	if(SSsentry)
 		SSsentry.capture_profiler_dump(current_profile_data, fetch_cost, write_cost)
+#endif
 
 #undef PROFILER_FILENAME
 #undef SENDMAPS_FILENAME
