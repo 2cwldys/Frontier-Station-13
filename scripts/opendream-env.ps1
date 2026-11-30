@@ -3,8 +3,8 @@
 # Keeps the toolchain inside this repository, so the scripts work from a plain clone:
 #   * the .NET SDK pinned in dependencies.sh (DOTNET_SDK_VERSION). An installed SDK of
 #     that major version or newer is used when there is one; otherwise the pinned SDK is
-#     downloaded once into .dotnet\ here (gitignored, about 300 MB; curl.exe and tar.exe
-#     ship with Windows 10 and 11).
+#     downloaded once into .dotnet\ here (gitignored, about 300 MB, with the curl.exe
+#     that ships with Windows 10 and 11).
 #   * the engine is the engine\ submodule. If it or its own submodules (RobustToolbox)
 #     are missing, they are fetched with git submodule update --init --recursive.
 # OPENDREAM_ENGINE_DIR and DOTNET_EXE / DOTNET_ROOT override either.
@@ -31,14 +31,28 @@ function Test-DotnetSdk([string]$Exe, [int]$Major) {
 function Install-RepoDotnet([string]$Version) {
     $dest = Join-Path $OpenDreamRepoRoot '.dotnet'
     $zip = Join-Path $dest "dotnet-sdk-$Version.zip"
+    $part = "$zip.part"
     $url = "https://builds.dotnet.microsoft.com/dotnet/Sdk/$Version/dotnet-sdk-$Version-win-x64.zip"
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
-    Write-Host ">>> No .NET $Version SDK found: downloading it into .dotnet\ (about 300 MB, only once)"
-    & curl.exe -L --fail --retry 3 -C - -o $zip $url
-    if ($LASTEXITCODE -ne 0) { throw "Downloading the .NET SDK failed: $url" }
+    if (-not (Test-Path $zip)) {
+        # Windows' own curl.exe, not whatever "curl" PATH finds first (Git ships a different one).
+        $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+        if (-not (Test-Path $curl)) { $curl = 'curl.exe' }
+        Write-Host ">>> No .NET $Version SDK found: downloading it into .dotnet\ (about 300 MB, only once)"
+        & $curl -L --fail --retry 3 --progress-bar -C - -o $part $url
+        if ($LASTEXITCODE -ne 0) { throw "Downloading the .NET SDK failed: $url (run again to resume)" }
+        Move-Item $part $zip -Force
+    }
     Write-Host '>>> Unpacking the .NET SDK'
-    & tar.exe -xf $zip -C $dest
-    if ($LASTEXITCODE -ne 0) { throw "Unpacking $zip failed" }
+    # Anything left from an earlier, interrupted unpack goes first; the archive itself stays.
+    Get-ChildItem -Path $dest | Where-Object { $_.FullName -ne $zip -and $_.FullName -ne $part } | Remove-Item -Recurse -Force
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    try {
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest)
+    } catch {
+        Remove-Item $zip -Force -ErrorAction SilentlyContinue
+        throw "Unpacking the .NET SDK failed ($($_.Exception.Message)); run again to download it anew."
+    }
     Remove-Item $zip -Force
 }
 
