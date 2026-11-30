@@ -102,4 +102,5 @@ define_sanity_output.txt
 /data/auth/
 /config/auth_dbconfig.txt
 # OpenDream: what scripts\make-client-package and export-opendream build, and the repo-local .NET SDK
+/dist/
 /.dotnet/
