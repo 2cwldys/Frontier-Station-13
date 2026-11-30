@@ -66,10 +66,10 @@ every line explained; players can change it too.
 | Line | Does | Switched off |
 | --- | --- | --- |
 | `SERVER = play.example.org:1212` | the game server to join. OpenDream uses port 1212; BYOND ports such as 27016 do not work | FS13.Login asks |
-| `AUTH = https://auth.example.org/` | the account service (the server owner's `PUBLIC_URL`) | FS13.Login asks |
+| `AUTH = https://auth.example.org/` | Frontier Station 13 accounts (choices 1 and 3): the server owner's account service, its `PUBLIC_URL` | FS13.Login asks |
+| `SS14_AUTH = https://auth.spacestation14.com/` | Space Station 14 accounts (choice 2): Space Station 14's account service | the same address |
 | `CLIENT_URL = ...` | where client updates come from (below) | no automatic updates |
 | `REMEMBER = no` | keep no sign-in on this computer: every start asks for the password (a shared PC) | the sign-in is kept; every start shows it, Enter keeps it, F forgets it |
-| `SS14_AUTH = ...` | the Space Station 14 account server | `https://auth.spacestation14.com/` |
 | `CLIENT = ...` | another client program to start (developers) | `client\Robust.Client` |
 
 Command-line options win over the file: `--server`, `--auth`, `--username`,
