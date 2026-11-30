@@ -3052,7 +3052,7 @@ GLOBAL_LIST_EMPTY(auto_despawn_asteroid_zs)
 /// permanent regardless of depletion, same as it's already excluded from
 /// the RNG budget entirely.
 /proc/_register_auto_despawn_asteroid(z, template_id)
-	GLOB.auto_despawn_asteroid_zs[z] = template_id
+	GLOB.auto_despawn_asteroid_zs["[z]"] = template_id
 	addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(_check_asteroid_depletion_and_despawn), z), ASTEROID_DEPLETION_CHECK_INTERVAL)
 
 /// Modeled on _try_cleanup_mission_sector() (persistence_missions.dm) --
@@ -3060,7 +3060,7 @@ GLOBAL_LIST_EMPTY(auto_despawn_asteroid_zs)
 /// tear down, act once every condition (depleted, no one living/laced
 /// still here, not inside claimed territory) is finally met.
 /proc/_check_asteroid_depletion_and_despawn(z)
-	var/template_id = GLOB.auto_despawn_asteroid_zs[z]
+	var/template_id = GLOB.auto_despawn_asteroid_zs["[z]"]
 	if(!template_id)
 		return // already handled/cancelled (e.g. an admin manually removed it)
 
@@ -3070,7 +3070,7 @@ GLOBAL_LIST_EMPTY(auto_despawn_asteroid_zs)
 		addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(_check_asteroid_depletion_and_despawn), z), ASTEROID_DEPLETION_CHECK_INTERVAL)
 		return
 
-	GLOB.auto_despawn_asteroid_zs -= z
+	GLOB.auto_despawn_asteroid_zs -= "[z]"
 	_despawn_away_site_z(z)
 	addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(_respawn_asteroid_site), template_id), ASTEROID_RESPAWN_DELAY)
 
