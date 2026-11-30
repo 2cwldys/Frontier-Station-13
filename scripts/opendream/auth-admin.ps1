@@ -40,9 +40,9 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
-# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream-env.ps1).
+# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream\opendream-env.ps1).
 . (Join-Path $PSScriptRoot 'opendream-env.ps1')
 function Find-Dotnet {
     try { return (Get-OpenDreamDotnet) } catch { Write-Host "ERROR: $($_.Exception.Message)"; return $null }

@@ -12,7 +12,7 @@
     directory, so config\, data\, maps\ and rust_g64.dll resolve exactly as
     they do under BYOND.
 
-    Compile first: scripts\build-opendream.ps1. Any extra arguments are passed
+    Compile first: scripts\opendream\build-opendream.ps1. Any extra arguments are passed
     straight to the server (e.g. --cvar net.port=1212).
 
 .PARAMETER Port
@@ -22,7 +22,7 @@
 .PARAMETER AuthServer
     Address of the account service that verifies players (Robust cvar
     auth.server). "own" = our service's PUBLIC_URL from config\authconfig.txt
-    (scripts\auth-server.ps1). Default: the engine's default, Space Station
+    (scripts\opendream\auth-server.ps1). Default: the engine's default, Space Station
     14's public auth server. With our service's UPSTREAM_SS14 on, "own" still
     lets SS14-launcher players in.
 
@@ -46,9 +46,9 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
-# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream-env.ps1).
+# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream\opendream-env.ps1).
 . (Join-Path $PSScriptRoot 'opendream-env.ps1')
 function Find-Dotnet {
     try { return (Get-OpenDreamDotnet) } catch { Write-Host "ERROR: $($_.Exception.Message)"; return $null }
@@ -73,12 +73,12 @@ if (-not $dotnet) {
 }
 $engineBin = Find-EngineBin
 if (-not $engineBin) {
-    Write-Host 'ERROR: OpenDreamServer.dll not found. Build the engine first (scripts\build-opendream.ps1 -BuildEngine) or set OPENDREAM_BIN_DIR.'
+    Write-Host 'ERROR: OpenDreamServer.dll not found. Build the engine first (scripts\opendream\build-opendream.ps1 -BuildEngine) or set OPENDREAM_BIN_DIR.'
     exit 2
 }
 $json = Join-Path $RepoRoot 'aurorastation.json'
 if (-not (Test-Path $json)) {
-    Write-Host 'ERROR: aurorastation.json not found. Compile first: scripts\build-opendream.ps1'
+    Write-Host 'ERROR: aurorastation.json not found. Compile first: scripts\opendream\build-opendream.ps1'
     exit 2
 }
 
@@ -106,8 +106,10 @@ if ($sqlOn) {
 # Robust resolves its own Resources/ and bin/ relative to the working directory,
 # which has to be the engine root (the parent of bin\).
 $engineRoot = Split-Path $engineBin -Parent
-$serverArgs = @((Join-Path $engineBin 'Content.Server\OpenDreamServer.dll'), '--cvar', "opendream.json_path=$json")
-if ($Port -gt 0) { $serverArgs += @('--cvar', "net.port=$Port") }
+# PowerShell names are case-insensitive: this list must not be called $ServerArgs, the parameter
+# holding the extra arguments, or appending those would append the list to itself.
+$dotnetArgs = @((Join-Path $engineBin 'Content.Server\OpenDreamServer.dll'), '--cvar', "opendream.json_path=$json")
+if ($Port -gt 0) { $dotnetArgs += @('--cvar', "net.port=$Port") }
 if ($AuthServer -eq 'own') {
     # Our account service: its PUBLIC_URL from config\authconfig.txt.
     $AuthServer = ''
@@ -121,21 +123,21 @@ if ($AuthServer -eq 'own') {
 }
 if ($AuthServer) {
     if (-not $AuthServer.EndsWith('/')) { $AuthServer += '/' }
-    $serverArgs += @('--cvar', "auth.server=$AuthServer")
+    $dotnetArgs += @('--cvar', "auth.server=$AuthServer")
 }
-if ($NoLocalBypass) { $serverArgs += @('--cvar', 'auth.allowlocal=false') }
+if ($NoLocalBypass) { $dotnetArgs += @('--cvar', 'auth.allowlocal=false') }
 # Advertise which engine build this server belongs to (status endpoint, build.fork_id):
 # FS13.Login compares it with the client folder it has and fetches a newer one.
 $engineRoot = Split-Path $engineBin -Parent
 $engineSha = (git -C $engineRoot rev-parse --short HEAD 2>$null)
-if ($engineSha) { $serverArgs += @('--cvar', "build.fork_id=fs13-$engineSha") }
-if ($ServerArgs) { $serverArgs += $ServerArgs }
+if ($engineSha) { $dotnetArgs += @('--cvar', "build.fork_id=fs13-$engineSha") }
+if ($ServerArgs) { $dotnetArgs += $ServerArgs }
 
 Write-Host ">>> cd $engineRoot"
-Write-Host ">>> $dotnet $($serverArgs -join ' ')"
+Write-Host ">>> $dotnet $($dotnetArgs -join ' ')"
 Push-Location $engineRoot
 try {
-    & $dotnet @serverArgs
+    & $dotnet @dotnetArgs
     exit $LASTEXITCODE
 }
 finally {

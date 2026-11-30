@@ -9,7 +9,7 @@
 #   ./auth-server.sh --no-run       # only build
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 BUILD=0
 NO_RUN=0
 CONFIG="$REPO_ROOT/config/authconfig.txt"

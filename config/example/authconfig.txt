@@ -1,5 +1,5 @@
 # FS13 account service (tools/auth/FS13.Auth) -- the server side of Robust
-# Toolbox's authentication protocol. Start it with scripts/auth-server.ps1
+# Toolbox's authentication protocol. Start it with scripts/opendream/auth-server.ps1
 # (or .sh); it reads this file. Lines are "KEY value"; # starts a comment.
 
 # Where the service listens. Players' clients and the game server both talk
@@ -8,7 +8,7 @@
 LISTEN http://0.0.0.0:5580
 
 # The address players and game servers use to reach it. The game server
-# gets it as --cvar auth.server=<this> (scripts/run-opendream.ps1 -AuthServer own),
+# gets it as --cvar auth.server=<this> (scripts/opendream/run-opendream.ps1 -AuthServer own),
 # players give it to FS13.Login. Trailing slash required.
 PUBLIC_URL http://127.0.0.1:5580/
 
@@ -22,7 +22,7 @@ PUBLIC_URL http://127.0.0.1:5580/
 #                   so one database holds players and their accounts and one
 #                   backup covers both. For a schema of its own, point DB_CONFIG
 #                   at a dbconfig.txt-style file that git ignores
-#                   (scripts/auth-db-setup.ps1 creates both the schema and
+#                   (scripts/opendream/auth-db-setup.ps1 creates both the schema and
 #                   config/auth_dbconfig.txt). Never put a password in this file:
 #                   it is tracked by git.
 STORE sqlite data/auth/accounts.db
@@ -32,7 +32,7 @@ STORE sqlite data/auth/accounts.db
 # Who may create FS13 accounts.
 #   open    anyone, from FS13.Login --register or the SS14 launcher's Register
 #           tab pointed at this service. No e-mail, no confirmation.
-#   closed  only scripts/auth-admin.ps1 add <name> / import-players. Use this
+#   closed  only scripts/opendream/auth-admin.ps1 add <name> / import-players. Use this
 #           first to give every existing BYOND player an account under their
 #           key (auth-admin import-players), then open.
 REGISTRATION open

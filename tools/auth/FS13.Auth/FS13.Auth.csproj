@@ -4,7 +4,7 @@
     FS13 account service: the server side of Robust Toolbox's authentication protocol
     (what auth.spacestation14.com is to Space Station 14), so an OpenDream server whose
     auth.server points here verifies players against this database and nobody else's.
-    Run it with scripts/auth-server.ps1 (or .sh); manage accounts with scripts/auth-admin.*.
+    Run it with scripts/opendream/auth-server.ps1 (or .sh); manage accounts with scripts/opendream/auth-admin.*.
   -->
 
   <PropertyGroup>

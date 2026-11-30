@@ -5,7 +5,7 @@ client, which comes to them one of two ways:
 
 | Route | Player needs | Sign-in |
 | --- | --- | --- |
-| **The client package** you build with `scripts\make-client-package.bat` | the zip you send them; nothing to install | FS13.Login: a Frontier Station 13 account, or a Space Station 14 account |
+| **The client package** you build with `scripts\opendream\make-client-package.bat` | the zip you send them; nothing to install | FS13.Login: a Frontier Station 13 account, or a Space Station 14 account |
 | **The Space Station 14 launcher** | the launcher from spacestation14.com | a Space Station 14 account; the launcher downloads the client from your server |
 
 Start here: [README.md](README.md). Accounts: [ACCOUNTS.md](ACCOUNTS.md).
@@ -38,7 +38,7 @@ client/Robust.Client.WebView` after unzipping.
 ## For you: building the package
 
 ```
-scripts\make-client-package.bat
+scripts\opendream\make-client-package.bat
 ```
 
 | Lands in | What it is |
@@ -59,7 +59,7 @@ Options, all optional:
 For a public server, for example:
 
 ```
-scripts\make-client-package.bat -GameServer play.example.org:1212 -AuthUrl https://auth.example.org/
+scripts\opendream\make-client-package.bat -GameServer play.example.org:1212 -AuthUrl https://auth.example.org/
 ```
 
 Build a new package when:

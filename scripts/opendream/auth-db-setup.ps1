@@ -35,7 +35,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 foreach ($name in @($Database, $User)) {
     if ($name -notmatch '^[A-Za-z0-9_]+$') { throw "Names may only contain letters, digits and underscores: $name" }
@@ -78,7 +78,7 @@ if ($LASTEXITCODE -ne 0) { throw "mariadb in container $Container failed ($LASTE
 # never into config\authconfig.txt (which is tracked).
 $credentials = Join-Path $RepoRoot 'config\auth_dbconfig.txt'
 @(
-    '# FS13 account service: its own MariaDB schema (written by scripts\auth-db-setup.ps1). Not tracked by git.',
+    '# FS13 account service: its own MariaDB schema (written by scripts\opendream\auth-db-setup.ps1). Not tracked by git.',
     'ADDRESS 127.0.0.1',
     "PORT $dbPort",
     "DATABASE $Database",

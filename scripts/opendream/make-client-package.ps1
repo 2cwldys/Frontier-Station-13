@@ -22,7 +22,7 @@
     new package. Rebuild the package when the engine fork changes (a new
     client-version) or when the addresses in fs13-login.txt change.
 
-    Everything it needs comes from this repository (scripts\opendream-env.ps1):
+    Everything it needs comes from this repository (scripts\opendream\opendream-env.ps1):
     the pinned .NET SDK is used if installed, otherwise downloaded once into
     .dotnet\ (gitignored); the engine is the engine\ submodule, fetched with its
     own submodules on first use. The first run takes several minutes.
@@ -59,7 +59,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Parent = Split-Path $RepoRoot -Parent
 if (-not $OutDir) { $OutDir = Join-Path $RepoRoot 'dist' }
 

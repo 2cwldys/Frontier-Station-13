@@ -14,7 +14,7 @@ build_log.txt
 /preprocessor_dump.dm
 # debug symbols of the 64-bit rust_g build (the .dll itself is tracked)
 /rust_g64.pdb
-# scripts/export-opendream.ps1 output
+# scripts/opendream/export-opendream.ps1 output
 /exports/
 
 __pycache__/
@@ -101,6 +101,6 @@ define_sanity_output.txt
 /tools/auth/*/obj/
 /data/auth/
 /config/auth_dbconfig.txt
-# OpenDream: what scripts\make-client-package and export-opendream build, and the repo-local .NET SDK
+# OpenDream: what scripts\opendream\make-client-package and export-opendream build, and the repo-local .NET SDK
 /dist/
 /.dotnet/

@@ -12,7 +12,7 @@ Start here: [README.md](README.md).
 ## Start and stop
 
 ```
-scripts\auth-server.bat
+scripts\opendream\auth-server.bat
 ```
 
 Keep the window open; close it to stop. The first start builds the service and
@@ -29,7 +29,7 @@ reach it. Everything else reads it from there:
 | Who needs it | Where it comes from | What you do |
 | --- | --- | --- |
 | the service | `LISTEN` (where it listens) and `PUBLIC_URL` (where it is reached), `config\authconfig.txt` | set both once |
-| the game server | `scripts\run-opendream.bat -AuthServer own` reads `PUBLIC_URL`; an exported server reads the `AUTH_SERVER` line of its `start-server.bat` | add `-AuthServer own`, or fill in `AUTH_SERVER` |
+| the game server | `scripts\opendream\run-opendream.bat -AuthServer own` reads `PUBLIC_URL`; an exported server reads the `AUTH_SERVER` line of its `start-server.bat` | add `-AuthServer own`, or fill in `AUTH_SERVER` |
 | players, through FS13.Login | `AUTH` in `fs13-login.txt` in their download, which `make-client-package` fills in from `PUBLIC_URL` | nothing; build a new package if the address changes |
 | players with the SS14 launcher | their Space Station 14 account, which the service checks with Space Station 14 | nothing |
 
@@ -61,13 +61,13 @@ explains every line.
 ## Managing accounts
 
 ```
-scripts\auth-admin.bat add <name> [-Password <pw>] [-Email <address>]
-scripts\auth-admin.bat passwd <name> [-Password <pw>]
-scripts\auth-admin.bat lock <name>
-scripts\auth-admin.bat unlock <name>
-scripts\auth-admin.bat show <name>
-scripts\auth-admin.bat list
-scripts\auth-admin.bat import-players [-DryRun]
+scripts\opendream\auth-admin.bat add <name> [-Password <pw>] [-Email <address>]
+scripts\opendream\auth-admin.bat passwd <name> [-Password <pw>]
+scripts\opendream\auth-admin.bat lock <name>
+scripts\opendream\auth-admin.bat unlock <name>
+scripts\opendream\auth-admin.bat show <name>
+scripts\opendream\auth-admin.bat list
+scripts\opendream\auth-admin.bat import-players [-DryRun]
 ```
 
 These work while the service runs; they change the same store. Without
@@ -86,7 +86,7 @@ with the same name keeps all of it:
 
 1. Set `REGISTRATION closed` and restart the service, so nobody registers a
    name first.
-2. `scripts\auth-admin.bat import-players -DryRun` lists one account per ckey in
+2. `scripts\opendream\auth-admin.bat import-players -DryRun` lists one account per ckey in
    the game's `ss13_player` table, read from the database in
    `config\dbconfig.txt`. Without `-DryRun` it creates them.
 3. The generated passwords are written to
@@ -109,7 +109,7 @@ Space Station 14 player whose name is one of your accounts.
 | --- | --- | --- |
 | `sqlite data/auth/accounts.db` (default) | that file | copy the file |
 | `mariadb` | the game's own database from `config\dbconfig.txt`, tables `auth_accounts` and `auth_sessions` | your usual database backups cover them |
-| `mariadb` with `DB_CONFIG config/auth_dbconfig.txt` | a separate schema: `scripts\auth-db-setup.bat` creates it and that file | back up that schema |
+| `mariadb` with `DB_CONFIG config/auth_dbconfig.txt` | a separate schema: `scripts\opendream\auth-db-setup.bat` creates it and that file | back up that schema |
 
 What is stored: username, account id, a PBKDF2-SHA256 password hash (600,000
 rounds, random salt), creation time, the locked flag, and for each sign-in only
@@ -124,9 +124,9 @@ the import sheets live only in gitignored files.
    `https://auth.your-domain/` to `http://127.0.0.1:5580/`.
 2. `PUBLIC_URL https://auth.your-domain/` in `config\authconfig.txt`; restart the
    service.
-3. Start the game server with `scripts\run-opendream.bat -AuthServer own`.
+3. Start the game server with `scripts\opendream\run-opendream.bat -AuthServer own`.
 4. Build the client package:
-   `scripts\make-client-package.bat -GameServer your-address:1212`; it takes the
+   `scripts\opendream\make-client-package.bat -GameServer your-address:1212`; it takes the
    new `PUBLIC_URL` by itself. Send players the new zip.
 5. Open port 1212, UDP and TCP, to the game server (RUNNING-A-SERVER.md).
 
@@ -137,6 +137,6 @@ the import sheets live only in gitignored files.
 | `FS13.Auth cannot start: ...` | a settings or database problem; the message says which |
 | `FAILED: cannot reach the game database ...` | `import-players` reads `config\dbconfig.txt`; that database is not running or the file points elsewhere |
 | players get `Cannot reach the account server` | the service is not running, or `PUBLIC_URL` is not reachable from their PC |
-| `Sign-in refused (InvalidCredentials)` | wrong name or password: `scripts\auth-admin.bat passwd <name>` |
+| `Sign-in refused (InvalidCredentials)` | wrong name or password: `scripts\opendream\auth-admin.bat passwd <name>` |
 | `429 Too Many Requests` | too many failed attempts from one address: wait 10 minutes |
 | the game server refuses everyone | it was started without `-AuthServer own`, or cannot reach `PUBLIC_URL` |

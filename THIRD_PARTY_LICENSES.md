@@ -19,7 +19,7 @@ repository's own code.
 
 How the two engines coexist in one AGPL-3.0 codebase: every OpenDream-specific
 line of DM is behind `#ifdef OPENDREAM` (a macro only OpenDream's compiler
-defines), so the same tree compiles for both; `scripts/dual-compile.ps1`
+defines), so the same tree compiles for both; `scripts/opendream/dual-compile.ps1`
 checks that. Engine changes never live in this repository -- they go to the
 MIT fork (and upstream), and the game only consumes them through the
 submodule.

@@ -31,7 +31,7 @@ repository folder:
 2. Click the address bar at the top, type `cmd` and press Enter.
 3. A black window opens in that folder. Type the command and press Enter.
 
-Double-clicking a file in `scripts\` runs it too, but only without options,
+Double-clicking a file in `scripts\opendream\` runs it too, but only without options,
 and its window closes the moment the script ends, so you cannot read what it
 printed.
 

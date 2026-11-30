@@ -13,7 +13,7 @@
        (or always, with -Tgui); skipped with -CompileOnly.
     3. Compiles aurorastation.dme with DMCompiler, pinned to the same
        DM_VERSION/DM_BUILD as the BYOND build (dependencies.sh) plus the CBT
-       define, tees everything to scripts\build-opendream.log and prints every
+       define, tees everything to scripts\opendream\build-opendream.log and prints every
        error and a count per warning category. Output is aurorastation.json
        beside the .dme, which is what the OpenDream server loads.
 
@@ -51,10 +51,10 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $LogFile  = Join-Path $PSScriptRoot 'build-opendream.log'
 
-# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream-env.ps1).
+# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream\opendream-env.ps1).
 . (Join-Path $PSScriptRoot 'opendream-env.ps1')
 function Find-Dotnet {
     try { return (Get-OpenDreamDotnet) } catch { Write-Host "ERROR: $($_.Exception.Message)"; return $null }

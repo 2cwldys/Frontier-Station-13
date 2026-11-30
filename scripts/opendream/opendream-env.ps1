@@ -9,7 +9,7 @@
 #     are missing, they are fetched with git submodule update --init --recursive.
 # OPENDREAM_ENGINE_DIR and DOTNET_EXE / DOTNET_ROOT override either.
 
-$OpenDreamRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$OpenDreamRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 function Get-PinnedDotnetVersion {
     foreach ($line in Get-Content (Join-Path $OpenDreamRepoRoot 'dependencies.sh')) {

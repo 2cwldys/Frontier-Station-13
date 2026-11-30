@@ -32,7 +32,7 @@ $odResult = 'skipped'
 
 if (-not $SkipByond) {
     Write-Host '################ BYOND (DreamMaker) ################'
-    & (Join-Path $PSScriptRoot 'debug-compile.ps1') -ReportOnly
+    & (Join-Path $PSScriptRoot '..\debug-compile.ps1') -ReportOnly
     $byondResult = if ($LASTEXITCODE -eq 0) { 'CLEAN' } else { 'FAILED' }
 }
 

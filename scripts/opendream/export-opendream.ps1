@@ -101,12 +101,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $Output) {
     $Output = Join-Path $RepoRoot "dist\fs13-server-$Platform"
 }
 
-# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream-env.ps1).
+# dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream\opendream-env.ps1).
 . (Join-Path $PSScriptRoot 'opendream-env.ps1')
 function Find-Dotnet {
     try { return (Get-OpenDreamDotnet) } catch { Write-Host "ERROR: $($_.Exception.Message)"; return $null }
@@ -226,7 +226,7 @@ $exe = if ($Platform -eq 'win-x64') { 'Robust.Server.exe' } else { 'Robust.Serve
 :: address and port (default 1212); the launcher downloads the matching
 :: client from this server.
 ::
-:: AUTH_SERVER: the account service players log in to (scripts\auth-server
+:: AUTH_SERVER: the account service players log in to (scripts\opendream\auth-server
 :: in the repository, or any Robust-compatible auth server). Empty = the
 :: engine's default, Space Station 14's public auth server.
 set AUTH_SERVER=
@@ -245,7 +245,7 @@ $exe --cvar opendream.json_path="%~dp0game\aurorastation.json" --cvar build.fork
 # address and port (default 1212); the launcher downloads the matching
 # client from this server.
 #
-# AUTH_SERVER: the account service players log in to (scripts/auth-server.sh
+# AUTH_SERVER: the account service players log in to (scripts/opendream/auth-server.sh
 # in the repository, or any Robust-compatible auth server). Empty = the
 # engine's default, Space Station 14's public auth server.
 AUTH_SERVER="`${AUTH_SERVER:-}"
@@ -278,7 +278,7 @@ BEFORE FIRST START
      engine\OpenDreamServer_$Platform\*.runtimeconfig.json).
   4. Accounts: by default players log in with Space Station 14 accounts. To run
      your own account service instead (the repository's tools\auth, started by
-     scripts\auth-server), set AUTH_SERVER at the top of start-server.bat/.sh to
+     scripts\opendream\auth-server), set AUTH_SERVER at the top of start-server.bat/.sh to
      its address and give players the client download made with
      export-opendream.ps1 -Client (or tell them to point the SS14 launcher at it).
 

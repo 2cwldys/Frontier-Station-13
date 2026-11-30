@@ -10,7 +10,7 @@
 # docker-compose.yml, and prints the DB_* lines to add to authconfig.txt.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 DATABASE=fs13_auth
 USER_NAME=fs13_auth
 PASSWORD=""
@@ -67,7 +67,7 @@ fi
 # never into config/authconfig.txt (which is tracked).
 CREDENTIALS="$REPO_ROOT/config/auth_dbconfig.txt"
 cat > "$CREDENTIALS" <<EOF
-# FS13 account service: its own MariaDB schema (written by scripts/auth-db-setup.sh). Not tracked by git.
+# FS13 account service: its own MariaDB schema (written by scripts/opendream/auth-db-setup.sh). Not tracked by git.
 ADDRESS 127.0.0.1
 PORT $DB_PORT
 DATABASE $DATABASE

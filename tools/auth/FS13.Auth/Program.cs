@@ -20,8 +20,8 @@
 //   GET  /api/query/name          look up an account by name
 //   GET  /api/query/userid        look up an account by id
 //
-// Run:    FS13.Auth serve [--config <path>]                     (scripts/auth-server.ps1 does this)
-// Admin:  FS13.Auth add|passwd|lock|unlock|list|show|import-players ...  (scripts/auth-admin.ps1)
+// Run:    FS13.Auth serve [--config <path>]                     (scripts/opendream/auth-server.ps1 does this)
+// Admin:  FS13.Auth add|passwd|lock|unlock|list|show|import-players ...  (scripts/opendream/auth-admin.ps1)
 
 using System.Collections.Concurrent;
 using System.Data.Common;

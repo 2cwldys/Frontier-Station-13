@@ -92,9 +92,9 @@ Windows paths are shown, every script has a `.sh` twin.
    gate is kept. The player download carries its own .NET runtime; only the
    development builds on this PC (`tools\auth\bin`, `engine\bin`) want the .NET 10
    runtime installed or `DOTNET_ROOT` set.
-3. **Build**: `scripts\build-opendream.ps1 -BuildEngine` (engine + game, first
-   time), later `scripts\build-opendream.ps1`. Before merging anything:
-   `scripts\dual-compile.ps1` must say `BYOND: CLEAN` and `OpenDream: CLEAN`.
+3. **Build**: `scripts\opendream\build-opendream.ps1 -BuildEngine` (engine + game, first
+   time), later `scripts\opendream\build-opendream.ps1`. Before merging anything:
+   `scripts\opendream\dual-compile.ps1` must say `BYOND: CLEAN` and `OpenDream: CLEAN`.
 4. **Database**: `scripts\db_setup.ps1` as today for the game's MariaDB. For a test
    server next to the live one, `scripts\db_update.ps1 -Database aurora_persist_od -Create`,
    then in the test checkout's `config\dbconfig.txt` set `DATABASE aurora_persist_od`
@@ -106,12 +106,12 @@ Windows paths are shown, every script has a `.sh` twin.
    `STORE mariadb` to keep accounts in the game's database (it reads
    `config\dbconfig.txt`), `UPSTREAM_SS14 on` to also admit Space Station 14
    accounts, `REGISTRATION closed` while you seed. Then
-   `scripts\auth-server.ps1` (leave it running),
-   `scripts\auth-admin.ps1 import-players` (every existing ckey becomes an
+   `scripts\opendream\auth-server.ps1` (leave it running),
+   `scripts\opendream\auth-admin.ps1 import-players` (every existing ckey becomes an
    account; hand out the printed passwords), set `REGISTRATION open`.
    For players outside your machine, publish the service behind HTTPS and put
    that address in `PUBLIC_URL`.
-6. **Run the server**: `scripts\run-opendream.ps1 -AuthServer own`
+6. **Run the server**: `scripts\opendream\run-opendream.ps1 -AuthServer own`
    (`-NoLocalBypass` when you test accounts from the same machine; `-Port N` for
    a second server). Without `-AuthServer` it checks Space Station 14 accounts
    only, like a plain OpenDream server.
@@ -122,10 +122,10 @@ Windows paths are shown, every script has a `.sh` twin.
    (built by `auth-server.ps1`; needs the runtime from step 2), after the server
    has printed "Initializations complete". The server log line
    `Approved ... with username <name>` is the proof.
-8. **Give players the client**: `scripts\make-client-package.bat` builds
+8. **Give players the client**: `scripts\opendream\make-client-package.bat` builds
    `dist\fs13-client-win-x64.zip`; send players that zip. See "Players" below for
    its options. **Package the server for another machine**:
-   `scripts\export-opendream.bat` builds `dist\fs13-server-win-x64\`, described
+   `scripts\opendream\export-opendream.bat` builds `dist\fs13-server-win-x64\`, described
    under "Exporting"; its `start-server.bat` has an `AUTH_SERVER` line to fill in.
 
 Which provider is in use is decided in two places only: `-AuthServer`
@@ -141,19 +141,19 @@ Every row is made by a script in `scripts\`, and none of it is tracked by git.
 | --- | --- | --- | --- |
 | .NET SDK | any OpenDream script, once, when no suitable SDK is installed | `.dotnet\` | building only, never shipped |
 | Engine source | any engine-building script, once | `engine\` (submodule) with its `RobustToolbox\` | building only, never shipped |
-| Engine: compiler, server, development client | `scripts\build-opendream.bat -BuildEngine` | `engine\bin\` | running a server from this checkout |
-| Compiled game, OpenDream's `aurorastation.dmb` | `scripts\build-opendream.bat` | `aurorastation.json` beside `aurorastation.dme` | what the server loads |
-| **Player download** | `scripts\make-client-package.bat` | **`dist\fs13-client-win-x64.zip`**, its unzipped folder, `dist\fs13-client-update-win-x64.zip` | **the zip is what you give players** |
-| Server package for another machine | `scripts\export-opendream.bat` | `dist\fs13-server-win-x64\` | copying to a host |
-| Account service and FS13.Login, development builds | `scripts\auth-server.bat` | `tools\auth\bin\` | running the account service here |
+| Engine: compiler, server, development client | `scripts\opendream\build-opendream.bat -BuildEngine` | `engine\bin\` | running a server from this checkout |
+| Compiled game, OpenDream's `aurorastation.dmb` | `scripts\opendream\build-opendream.bat` | `aurorastation.json` beside `aurorastation.dme` | what the server loads |
+| **Player download** | `scripts\opendream\make-client-package.bat` | **`dist\fs13-client-win-x64.zip`**, its unzipped folder, `dist\fs13-client-update-win-x64.zip` | **the zip is what you give players** |
+| Server package for another machine | `scripts\opendream\export-opendream.bat` | `dist\fs13-server-win-x64\` | copying to a host |
+| Account service and FS13.Login, development builds | `scripts\opendream\auth-server.bat` | `tools\auth\bin\` | running the account service here |
 | BYOND build, unchanged | your usual BYOND build | `aurorastation.dmb`, `aurorastation.rsc` | the live BYOND server |
 
 ## The account service: starting it, and where its address goes
 
-Start it with `scripts\auth-server.bat` and leave that window open: the service
+Start it with `scripts\opendream\auth-server.bat` and leave that window open: the service
 runs until the window is closed. Its settings are in `config\authconfig.txt`
 (`config\example\authconfig.txt` explains every line). Accounts are managed with
-`scripts\auth-admin.bat add|passwd|lock|unlock|show|list|import-players`.
+`scripts\opendream\auth-admin.bat add|passwd|lock|unlock|show|list|import-players`.
 
 There is one address to set: `PUBLIC_URL` in `config\authconfig.txt`, the
 address at which players and the game server reach the service. Everything else
@@ -162,7 +162,7 @@ reads it from there:
 | Who needs the address | Where it comes from | What you do |
 | --- | --- | --- |
 | The account service | `LISTEN` (where it listens) and `PUBLIC_URL` (where it is reached), `config\authconfig.txt` | set both once |
-| The game server | `scripts\run-opendream.bat -AuthServer own` reads `PUBLIC_URL`; an exported server reads the `AUTH_SERVER` line of its `start-server.bat` | add `-AuthServer own`, or fill in `AUTH_SERVER` |
+| The game server | `scripts\opendream\run-opendream.bat -AuthServer own` reads `PUBLIC_URL`; an exported server reads the `AUTH_SERVER` line of its `start-server.bat` | add `-AuthServer own`, or fill in `AUTH_SERVER` |
 | Players, through FS13.Login | `AUTH` in `fs13-login.txt` inside their download, which `make-client-package` fills in from `PUBLIC_URL` (or `-AuthUrl`) | nothing; build a new package if the address changes |
 | Players with the SS14 launcher | their Space Station 14 account, which the service checks with Space Station 14 when `UPSTREAM_SS14 on` | nothing |
 
@@ -250,9 +250,9 @@ Through the normal Juke build (`tools/build/build.bat` / `.sh`):
 Directly:
 
 ```
-scripts\build-opendream.ps1              # OpenDream only: engine lookup, tgui if missing, DMCompiler, summary (also .sh / .bat)
-scripts\build-opendream.ps1 -BuildEngine # ... building the engine submodule first
-scripts\dual-compile.ps1                 # BYOND AND OpenDream -- the merge gate, see below
+scripts\opendream\build-opendream.ps1              # OpenDream only: engine lookup, tgui if missing, DMCompiler, summary (also .sh / .bat)
+scripts\opendream\build-opendream.ps1 -BuildEngine # ... building the engine submodule first
+scripts\opendream\dual-compile.ps1                 # BYOND AND OpenDream -- the merge gate, see below
 cd engine && dotnet bin/Content.Server/OpenDreamServer.dll --cvar opendream.json_path=<abs path>/aurorastation.json
 ```
 
@@ -272,7 +272,7 @@ on PATH.
 
 ## Running it here
 
-`scripts\run-opendream.ps1 [-Port N] [-AuthServer <url>] [-NoLocalBypass]`
+`scripts\opendream\run-opendream.ps1 [-Port N] [-AuthServer <url>] [-NoLocalBypass]`
 starts the server on this checkout's `aurorastation.json` (compile first with
 `build-opendream`). It uses this repo's `config\` and `data\` exactly like
 DreamDaemon does. Join from the SS14 launcher with the machine's address and
@@ -298,7 +298,7 @@ longer here than on BYOND.
 
 ## Exporting: what a host gets, what players get
 
-`scripts\export-opendream.ps1 [-Platform win-x64|linux-x64] [-Output <dir>]`
+`scripts\opendream\export-opendream.ps1 [-Platform win-x64|linux-x64] [-Output <dir>]`
 builds one deployable folder (default `dist\fs13-server-<platform>`, gitignored;
 each run replaces it). With `-Client` it also builds the player download into the
 same folder.
@@ -307,7 +307,7 @@ same folder.
   matching client bundled as `Content.Client.zip` ("hybrid ACZ"). That bundle is
   what the SS14 launcher downloads from the server when a player connects, so
   **players need nothing but the launcher and the server's address:port**.
-  Players who do not use the launcher get `scripts\make-client-package.bat`'s
+  Players who do not use the launcher get `scripts\opendream\make-client-package.bat`'s
   download; see "Players".
 * `game\` -- `aurorastation.json` plus every resource the server loads at
   runtime (icons, sounds, maps, html, tgui bundles, interface, config, rust_g64).
@@ -336,7 +336,7 @@ engine fork changes. Two ways to get it:
 
 **Giving players the game:**
 
-1. Run `scripts\make-client-package.bat`. Options, all optional:
+1. Run `scripts\opendream\make-client-package.bat`. Options, all optional:
    `-GameServer your.address:1212` (players are not asked for it),
    `-AuthUrl https://<account service>/` (default: `PUBLIC_URL` of
    `config\authconfig.txt`; it must be an address players can reach),
@@ -396,10 +396,10 @@ What that means for FS13, whose persistence is keyed entirely by ckey:
   launcher would. `tools\auth\README.md` has the details; the short form:
 
   ```
-  scripts\auth-server.ps1                                   # the account service (port 5580)
-  scripts\run-opendream.ps1 -AuthServer own -NoLocalBypass  # the game server verifies against it
-  scripts\auth-admin.ps1 import-players                     # existing ckeys become accounts
-  scripts\make-client-package.bat                          # the player download: dist\fs13-client-win-x64.zip
+  scripts\opendream\auth-server.ps1                                   # the account service (port 5580)
+  scripts\opendream\run-opendream.ps1 -AuthServer own -NoLocalBypass  # the game server verifies against it
+  scripts\opendream\auth-admin.ps1 import-players                     # existing ckeys become accounts
+  scripts\opendream\make-client-package.bat                          # the player download: dist\fs13-client-win-x64.zip
   ```
 
   Three lines in `config\authconfig.txt` decide the rest: `STORE mariadb` puts
@@ -498,7 +498,7 @@ and `main` and `opendream` stay mergeable both ways. The rules:
 ### The merge gate
 
 Before anything is merged into `opendream` (and before `opendream` is ever
-merged anywhere), `scripts\dual-compile.ps1` must report both `BYOND: CLEAN`
+merged anywhere), `scripts\opendream\dual-compile.ps1` must report both `BYOND: CLEAN`
 and `OpenDream: CLEAN`. The BYOND half is the usual `debug-compile.ps1 -ReportOnly`;
 the OpenDream half is `build-opendream.ps1 -CompileOnly`, which runs without
 `--suppress-unimplemented` on purpose so every remaining engine gap stays
@@ -529,8 +529,8 @@ These remain in the OpenDream compile and are expected:
 
 Phase gates, in order. Each one is a hard stop until it passes.
 
-1. **Compile.** `scripts\build-opendream.ps1` for the OpenDream build on its own
-   (`-BuildEngine` the first time), then `scripts\dual-compile.ps1` as the gate:
+1. **Compile.** `scripts\opendream\build-opendream.ps1` for the OpenDream build on its own
+   (`-BuildEngine` the first time), then `scripts\opendream\dual-compile.ps1` as the gate:
    `BYOND: CLEAN`, `OpenDream: CLEAN`, and the OpenDream warning summary contains
    only the accepted categories above.
 2. **Headless boot.** Start the server as above with SQL disabled in a local
@@ -544,7 +544,7 @@ Phase gates, in order. Each one is a hard stop until it passes.
    round trip (characters, inventory, factions, drydock ships) across a server
    restart, and `SSdbcore`/`SScentraldb` must report connected.
 4. **Client.** From the SS14 launcher (direct connect to the server's address)
-   or `FS13.Login` + `OpenDreamClient` against `scripts\auth-server.ps1` with
+   or `FS13.Login` + `OpenDreamClient` against `scripts\opendream\auth-server.ps1` with
    the server started `-AuthServer own -NoLocalBypass`: the server log must say
    "Approved ... with username <account> user ID <id>".
    Then: log in, character creation, cryopod choice, spawn, open a tgui

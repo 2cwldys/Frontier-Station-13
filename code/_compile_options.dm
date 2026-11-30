@@ -421,7 +421,7 @@
 // never does. Every engine-specific line in the codebase hangs off that one
 // macro -- `#ifdef OPENDREAM` for the OpenDream branch, `#ifndef OPENDREAM`
 // for the BYOND one -- so the same tree compiles for both engines
-// (scripts/dual-compile.ps1 checks exactly that; docs/OPENDREAM.md has the
+// (scripts/opendream/dual-compile.ps1 checks exactly that; docs/OPENDREAM.md has the
 // rules, the accepted warnings and the test flow).
 //
 // Do NOT uncomment this for a BYOND build: DreamMaker would compile the
