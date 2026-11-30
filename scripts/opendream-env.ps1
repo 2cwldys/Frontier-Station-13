@@ -74,7 +74,7 @@ function Get-OpenDreamDotnet {
         if (Test-DotnetSdk $candidate $major) { $found = (Resolve-Path $candidate).Path; break }
     }
     if (-not $found) {
-        Install-RepoDotnet $pinned
+        Install-RepoDotnet $pinned | Out-Host
         if (-not (Test-DotnetSdk $local $major)) { throw "The .NET SDK in .dotnet\ does not work; delete that folder and run again." }
         $found = (Resolve-Path $local).Path
     }
@@ -101,7 +101,8 @@ function Get-OpenDreamEngineSource {
     $engine = Join-Path $OpenDreamRepoRoot 'engine'
     if (-not (& $complete $engine)) {
         Write-Host '>>> Fetching the engine: the engine\ submodule and its own submodules (the first time takes a few minutes)'
-        & git -C $OpenDreamRepoRoot submodule update --init --recursive engine
+        # | Out-Host: git's progress belongs on the screen, not in this function's return value.
+        & git -C $OpenDreamRepoRoot submodule update --init --recursive engine | Out-Host
         if ($LASTEXITCODE -ne 0) {
             throw ('git submodule update --init --recursive engine failed. If it says a commit is missing, ' +
                    'the engine fork branch this repository points at has not been published yet.')
