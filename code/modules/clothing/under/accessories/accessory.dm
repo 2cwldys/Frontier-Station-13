@@ -838,7 +838,7 @@
 
 /obj/item/clothing/accessory/offworlder/bracer/proc/negate_weakness(var/equipee, var/canceled)
 	SIGNAL_HANDLER
-	*canceled = TRUE //TODO: TCJ just make this a component I can shove onto anything.
+	OUT_SET(canceled, TRUE) //TODO: TCJ just make this a component I can shove onto anything.
 
 /obj/item/clothing/accessory/offworlder/bracer/neckbrace
 	name = "neckbrace"

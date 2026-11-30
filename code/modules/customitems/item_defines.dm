@@ -1071,7 +1071,7 @@ All custom items with worn sprites must follow the contained sprite system: http
 		return
 	if(affected.limb_name != parent_organ)
 		return
-	*canceled = TRUE
+	OUT_SET(canceled, TRUE)
 	user.visible_message(SPAN_WARNING("[user] seems to be unable to set the bone in [owner]'s [affected.name]."), \
 		SPAN_WARNING("The bone in [owner]'s [affected.name] appears to be impossible to set correctly!"))
 

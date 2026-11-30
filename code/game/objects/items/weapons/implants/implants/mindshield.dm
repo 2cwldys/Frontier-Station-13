@@ -51,15 +51,15 @@
 
 /obj/item/implant/mindshield/proc/modify_sensitivity(var/implantee, var/effective_sensitivity)
 	SIGNAL_HANDLER
-	*effective_sensitivity += sensitivity_modifier
+	OUT_SET(effective_sensitivity, OUT_VAL(effective_sensitivity) + sensitivity_modifier)
 
 /obj/item/implant/mindshield/proc/cancel_power(var/implantee, var/caster, var/cancelled, var/cancel_return, var/wide_field)
 	SIGNAL_HANDLER
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	if(wide_field || implantee == caster)
 		return
 
-	*cancel_return = SPAN_DANGER("ACCESS DENIED: CONNECTION DROPPED.")
+	OUT_SET(cancel_return, SPAN_DANGER("ACCESS DENIED: CONNECTION DROPPED."))
 	to_chat(implantee, SPAN_DANGER("Your [name] buzzes angrily."))
 
 /obj/item/implant/mindshield/emp_act(severity)

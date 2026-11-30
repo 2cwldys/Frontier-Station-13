@@ -70,9 +70,9 @@
 				to_chat(usr, SPAN_WARNING("This mob type cannot throw items."))
 			return
 		if(NORTHWEST)
-			var/cancelled = FALSE
-			SEND_SIGNAL(mob, COMSIG_INPUT_KEY_DROP, &cancelled)
-			if (cancelled)
+			var/list/cancelled = OUT_PARAM(FALSE)
+			SEND_SIGNAL(mob, COMSIG_INPUT_KEY_DROP, cancelled)
+			if (OUT_VAL(cancelled))
 				return
 
 			if(iscarbon(usr))
@@ -569,24 +569,33 @@
 
 //The byond version of these verbs wait for the next tick before acting.
 //	instant verbs however can run mid tick or even during the time between ticks.
+//	('set instant' is a BYOND-only verb setting; OpenDream has no equivalent.)
 /client/verb/moveup()
 	set name = ".moveup"
+#ifndef OPENDREAM
 	set instant = 1
+#endif
 	Move(get_step(mob, NORTH), NORTH)
 
 /client/verb/movedown()
 	set name = ".movedown"
+#ifndef OPENDREAM
 	set instant = 1
+#endif
 	Move(get_step(mob, SOUTH), SOUTH)
 
 /client/verb/moveright()
 	set name = ".moveright"
+#ifndef OPENDREAM
 	set instant = 1
+#endif
 	Move(get_step(mob, EAST), EAST)
 
 /client/verb/moveleft()
 	set name = ".moveleft"
+#ifndef OPENDREAM
 	set instant = 1
+#endif
 	Move(get_step(mob, WEST), WEST)
 
 /mob/proc/update_gravity()

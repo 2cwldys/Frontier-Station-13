@@ -90,7 +90,15 @@
 	var/min_efficiency = recent_pump ? 0.5 : 0.3
 
 	// Check if any components on the user wish to mess with the pump rate.
-	SEND_SIGNAL(src, COMSIG_HEART_PUMP_EVENT, heart, &blood_volume, &recent_pump, &pulse_mod, &min_efficiency)
+	var/list/blood_volume_out = OUT_PARAM(blood_volume)
+	var/list/recent_pump_out = OUT_PARAM(recent_pump)
+	var/list/pulse_mod_out = OUT_PARAM(pulse_mod)
+	var/list/min_efficiency_out = OUT_PARAM(min_efficiency)
+	SEND_SIGNAL(src, COMSIG_HEART_PUMP_EVENT, heart, blood_volume_out, recent_pump_out, pulse_mod_out, min_efficiency_out)
+	blood_volume = OUT_VAL(blood_volume_out)
+	recent_pump = OUT_VAL(recent_pump_out)
+	pulse_mod = OUT_VAL(pulse_mod_out)
+	min_efficiency = OUT_VAL(min_efficiency_out)
 
 	if((status_flags & FAKEDEATH) || BP_IS_ROBOTIC(heart))
 		pulse_mod = heart.norm_pump_modifier
@@ -128,7 +136,13 @@
 	var/oxygenated_add = 0
 
 	// Check if any components on the user wish to mess with the blood oxygenation.
-	SEND_SIGNAL(src, COMSIG_BLOOD_OXYGENATION_EVENT, &blood_volume, &blood_volume_mod, &oxygenated_add)
+	var/list/blood_volume_out = OUT_PARAM(blood_volume)
+	var/list/blood_volume_mod_out = OUT_PARAM(blood_volume_mod)
+	var/list/oxygenated_add_out = OUT_PARAM(oxygenated_add)
+	SEND_SIGNAL(src, COMSIG_BLOOD_OXYGENATION_EVENT, blood_volume_out, blood_volume_mod_out, oxygenated_add_out)
+	blood_volume = OUT_VAL(blood_volume_out)
+	blood_volume_mod = OUT_VAL(blood_volume_mod_out)
+	oxygenated_add = OUT_VAL(oxygenated_add_out)
 
 	if(chem_effects[CE_OXYGENATED] == 1) // Dexalin.
 		oxygenated_add += 0.5

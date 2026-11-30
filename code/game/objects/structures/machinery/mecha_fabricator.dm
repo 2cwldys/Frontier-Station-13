@@ -128,9 +128,9 @@
 	do_hair_pull(user)
 
 	// Yes I'm doing this after do_hair_pull() intentionally, you can totally fail the skill check and still get your hair stuck in a blender.
-	var/cancelled = FALSE
-	SEND_SIGNAL(user, COMSIG_USE_MECH_FAB, &cancelled)
-	if (cancelled)
+	var/list/cancelled = OUT_PARAM(FALSE)
+	SEND_SIGNAL(user, COMSIG_USE_MECH_FAB, cancelled)
+	if (OUT_VAL(cancelled))
 		return
 
 	ui_interact(user)

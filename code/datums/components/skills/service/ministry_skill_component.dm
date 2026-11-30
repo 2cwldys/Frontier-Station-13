@@ -85,8 +85,10 @@
 				moodlet_value *= ministry_skill.same_religion_bonus_mod
 
 
-			SEND_SIGNAL(owner, COMSIG_GET_MINISTRY_MODIFIERS, target, &moodlet_value)
-			SEND_SIGNAL(target, COMSIG_RECEIVE_MINISTRY_MODIFIERS, owner, &moodlet_value)
+			var/list/moodlet_value_out = OUT_PARAM(moodlet_value)
+			SEND_SIGNAL(owner, COMSIG_GET_MINISTRY_MODIFIERS, target, moodlet_value_out)
+			SEND_SIGNAL(target, COMSIG_RECEIVE_MINISTRY_MODIFIERS, owner, moodlet_value_out)
+			moodlet_value = OUT_VAL(moodlet_value_out)
 			if (!moodlet_value)
 				return
 

@@ -20,4 +20,4 @@
 
 /datum/component/skill/armed_combat/proc/modify_hit_effect(owner, mob/living/target, obj/item/weapon, power, hit_zone)
 	SIGNAL_HANDLER
-	*power = *power * (1 + 0.1 * (skill_level - skill_diff_reference))
+	OUT_SET(power, OUT_VAL(power) * (1 + 0.1 * (skill_level - skill_diff_reference)))

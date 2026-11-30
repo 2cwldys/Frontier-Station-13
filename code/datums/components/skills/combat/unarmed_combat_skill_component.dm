@@ -30,24 +30,24 @@
 
 /datum/component/skill/unarmed_combat/proc/handle_harm_attack(mob/attacker, mob/defender, attacker_skill_level, miss_chance, rand_damage, block_chance)
 	SIGNAL_HANDLER
-	*attacker_skill_level = *attacker_skill_level + skill_level - 1
-	*miss_chance = *miss_chance + (skill_diff_reference - skill_level) * harm_miss_chance_per_skill_diff
-	*block_chance = *block_chance + (skill_diff_reference - skill_level) * block_chance_per_skill_diff
+	OUT_SET(attacker_skill_level, OUT_VAL(attacker_skill_level) + skill_level - 1)
+	OUT_SET(miss_chance, OUT_VAL(miss_chance) + (skill_diff_reference - skill_level) * harm_miss_chance_per_skill_diff)
+	OUT_SET(block_chance, OUT_VAL(block_chance) + (skill_diff_reference - skill_level) * block_chance_per_skill_diff)
 
 /datum/component/skill/unarmed_combat/proc/handle_harm_defend(mob/defender, mob/attacker, defender_skill_level, miss_chance, rand_damage, block_chance)
 	SIGNAL_HANDLER
-	*defender_skill_level = *defender_skill_level + skill_level - 1
-	*miss_chance = *miss_chance - (skill_diff_reference - skill_level) * harm_miss_chance_per_skill_diff
-	*block_chance = *block_chance - (skill_diff_reference - skill_level) * block_chance_per_skill_diff
+	OUT_SET(defender_skill_level, OUT_VAL(defender_skill_level) + skill_level - 1)
+	OUT_SET(miss_chance, OUT_VAL(miss_chance) - (skill_diff_reference - skill_level) * harm_miss_chance_per_skill_diff)
+	OUT_SET(block_chance, OUT_VAL(block_chance) - (skill_diff_reference - skill_level) * block_chance_per_skill_diff)
 
 /datum/component/skill/unarmed_combat/proc/handle_disarm_attack(mob/attacker, mob/defender, attacker_skill_level, disarm_cost, push_chance, disarm_chance)
 	SIGNAL_HANDLER
-	*attacker_skill_level = *attacker_skill_level + skill_level - 1
-	*push_chance = *push_chance - (skill_diff_reference - skill_level) * push_chance_per_skill_diff
-	*disarm_chance = *disarm_chance - (skill_diff_reference - skill_level) * disarm_chance_per_skill_diff
+	OUT_SET(attacker_skill_level, OUT_VAL(attacker_skill_level) + skill_level - 1)
+	OUT_SET(push_chance, OUT_VAL(push_chance) - (skill_diff_reference - skill_level) * push_chance_per_skill_diff)
+	OUT_SET(disarm_chance, OUT_VAL(disarm_chance) - (skill_diff_reference - skill_level) * disarm_chance_per_skill_diff)
 
 /datum/component/skill/unarmed_combat/proc/handle_disarm_defend(mob/defender, mob/attacker, defender_skill_level, disarm_cost, push_chance, disarm_chance)
 	SIGNAL_HANDLER
-	*defender_skill_level = *defender_skill_level + skill_level - 1
-	*push_chance = *push_chance + (skill_diff_reference - skill_level) * push_chance_per_skill_diff
-	*disarm_chance = *disarm_chance + (skill_diff_reference - skill_level) * push_chance_per_skill_diff
+	OUT_SET(defender_skill_level, OUT_VAL(defender_skill_level) + skill_level - 1)
+	OUT_SET(push_chance, OUT_VAL(push_chance) + (skill_diff_reference - skill_level) * push_chance_per_skill_diff)
+	OUT_SET(disarm_chance, OUT_VAL(disarm_chance) + (skill_diff_reference - skill_level) * push_chance_per_skill_diff)

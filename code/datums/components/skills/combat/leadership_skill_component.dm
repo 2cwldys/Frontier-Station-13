@@ -51,7 +51,9 @@
 		return
 
 	var/moodlet_value = leadership_skill.moodlet_value_per_rank * (leadership_skill.skill_level - 1)
-	SEND_SIGNAL(owner, COMSIG_GET_LEADERSHIP_MODIFIERS, &moodlet_value)
+	var/list/moodlet_value_out = OUT_PARAM(moodlet_value)
+	SEND_SIGNAL(owner, COMSIG_GET_LEADERSHIP_MODIFIERS, moodlet_value_out)
+	moodlet_value = OUT_VAL(moodlet_value_out)
 	if (!moodlet_value)
 		return
 
@@ -111,7 +113,9 @@
 		return
 
 	var/moodlet_value = leadership_skill.moodlet_value_per_rank * (leadership_skill.skill_level - 1) * leadership_skill.single_target_bonus_mod
-	SEND_SIGNAL(owner, COMSIG_GET_LEADERSHIP_MODIFIERS, &moodlet_value)
+	var/list/moodlet_value_out = OUT_PARAM(moodlet_value)
+	SEND_SIGNAL(owner, COMSIG_GET_LEADERSHIP_MODIFIERS, moodlet_value_out)
+	moodlet_value = OUT_VAL(moodlet_value_out)
 	if (!moodlet_value)
 		return
 

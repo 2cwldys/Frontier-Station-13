@@ -30,12 +30,12 @@
 /datum/component/psi_suppression/proc/modify_sensitivity(var/parent, var/effective_sensitivity)
 	SIGNAL_HANDLER
 
-	*effective_sensitivity += sensitivity_modifier
+	OUT_SET(effective_sensitivity, OUT_VAL(effective_sensitivity) + sensitivity_modifier)
 
 /datum/component/psi_suppression/proc/cancel_power(var/parent, var/caster, var/cancelled, var/cancel_return, var/wide_field)
 	SIGNAL_HANDLER
 
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	if (wide_field || parent == caster)
 		return
 

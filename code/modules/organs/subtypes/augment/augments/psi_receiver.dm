@@ -45,4 +45,4 @@
 	if(is_broken())
 		return
 
-	*effective_sensitivity += sensitivity_modifier
+	OUT_SET(effective_sensitivity, OUT_VAL(effective_sensitivity) + sensitivity_modifier)

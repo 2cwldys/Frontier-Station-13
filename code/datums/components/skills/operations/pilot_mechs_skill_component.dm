@@ -32,14 +32,18 @@
 	// Potentially scramble the direction if the pilot is minimally skilled.
 	if (skill_level == SKILL_LEVEL_UNFAMILIAR && prob(move_scramble_chance))
 		to_chat(user, SPAN_WARNING("You fumble with the controls!"))
-		*direction = pick(GLOB.cardinals)
+		OUT_SET(direction, pick(GLOB.cardinals))
 
 	// Don't modify the "Forward" throttle no matter the skill level. All other directions are slower than this for mechs.
-	if (direction == NORTH)
+#ifdef OPENDREAM
+	if (OUT_VAL(direction) == NORTH)
+#else
+	if (direction == NORTH) // BYOND parity: compared the pointer itself (never equal)
+#endif
 		register_use(user)
 		return
 
-	*delay_modifier = *delay_modifier + (skill_diff_reference - skill_level) * move_delay_per_skill_diff
+	OUT_SET(delay_modifier, OUT_VAL(delay_modifier) + (skill_diff_reference - skill_level) * move_delay_per_skill_diff)
 	register_use(user)
 
 /datum/component/skill/pilot_mechs/proc/handle_user_strafe(mob/living/user, direction, delay_modifier)
@@ -50,16 +54,24 @@
 	// Potentially flip the strafe direction if the pilot is minimally skilled.
 	if (skill_level == SKILL_LEVEL_UNFAMILIAR && prob(move_scramble_chance))
 		to_chat(user, SPAN_WARNING("You fumble with the controls!"))
-		*direction = angle2dir(dir2angle(direction) + 180)
+#ifdef OPENDREAM
+		OUT_SET(direction, angle2dir(dir2angle(OUT_VAL(direction)) + 180))
+#else
+		OUT_SET(direction, angle2dir(dir2angle(direction) + 180)) // BYOND parity: dir2angle() got the pointer itself
+#endif
 
-	*delay_modifier = *delay_modifier + (skill_diff_reference - skill_level) * move_delay_per_skill_diff
+	OUT_SET(delay_modifier, OUT_VAL(delay_modifier) + (skill_diff_reference - skill_level) * move_delay_per_skill_diff)
 	register_use(user)
 
 /datum/component/skill/pilot_mechs/proc/handle_toggle_power(mob/user, cancelled, delay)
 	SIGNAL_HANDLER
-	if (parent != user || cancelled || skill_level != SKILL_LEVEL_UNFAMILIAR)
+#ifdef OPENDREAM
+	if (parent != user || OUT_VAL(cancelled) || skill_level != SKILL_LEVEL_UNFAMILIAR)
+#else
+	if (parent != user || cancelled || skill_level != SKILL_LEVEL_UNFAMILIAR) // BYOND parity: tested the pointer itself (always true)
+#endif
 		return
 
-	*delay = *delay + (5 SECONDS)
+	OUT_SET(delay, OUT_VAL(delay) + (5 SECONDS))
 	to_chat(user, SPAN_NOTICE("You struggle with searching all these buttons for the power switch."))
 	playsound(user.loc, SFX_KEYBOARD, 30, TRUE)

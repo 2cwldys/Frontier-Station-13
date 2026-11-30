@@ -33,9 +33,9 @@
 
 /datum/species/human/offworlder/get_species_tally(var/mob/living/carbon/human/H)
 	// Check via cancelable reference signal if arbitrarily anything on the character wants to negate the offworlder weakness.
-	var/canceled = FALSE
-	SEND_SIGNAL(H, COMSIG_GRAVITY_WEAKNESS_EVENT, &canceled)
-	if(canceled)
+	var/list/canceled = OUT_PARAM(FALSE)
+	SEND_SIGNAL(H, COMSIG_GRAVITY_WEAKNESS_EVENT, canceled)
+	if(OUT_VAL(canceled))
 		return 0
 
 	if(istype(H.back, /obj/item/rig/light/offworlder))
@@ -70,9 +70,9 @@
 			return
 
 		// Check via cancelable reference signal if arbitrarily anything on the character wants to negate the offworlder weakness.
-		var/canceled = FALSE
-		SEND_SIGNAL(H, COMSIG_GRAVITY_WEAKNESS_EVENT, &canceled)
-		if(canceled)
+		var/list/canceled = OUT_PARAM(FALSE)
+		SEND_SIGNAL(H, COMSIG_GRAVITY_WEAKNESS_EVENT, canceled)
+		if(OUT_VAL(canceled))
 			return
 
 		var/obj/item/organ/external/l_leg = H.get_organ(BP_L_LEG)

@@ -2,6 +2,20 @@
 // When the signal is called: (signal arguments)
 // All signals send the source datum of the signal as the first argument
 
+// Out-parameters for signals. A handler can't modify its caller's local
+// variable directly: BYOND 515 pointers (&var / *ptr) would, but OpenDream has
+// none, and there an &var argument silently degrades to a plain value the
+// handler can't write back through. These wrap the value in a one-element
+// list instead, which both engines treat identically.
+//   sender:  var/list/cancelled = OUT_PARAM(FALSE)
+//            SEND_SIGNAL(src, COMSIG_SOMETHING, cancelled)
+//            if(OUT_VAL(cancelled)) ...
+//   handler: OUT_SET(cancelled, TRUE)        (statement)
+//            OUT_SET(power, OUT_VAL(power) * 2)
+#define OUT_PARAM(initial) list(initial)
+#define OUT_VAL(param) (param[1])
+#define OUT_SET(param, value) param[1] = (value)
+
 // global signals
 // These are signals which can be listened to by any component on any parent
 

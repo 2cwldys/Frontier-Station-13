@@ -43,21 +43,25 @@
 
 	// Count the target as being one tile further away from the shooter
 	// per the difference between a skilled professional, and the shooter's skill level
-	*accuracy_decrease = *accuracy_decrease + accuracy_per_skill_diff * skill_diff
+	OUT_SET(accuracy_decrease, OUT_VAL(accuracy_decrease) + accuracy_per_skill_diff * skill_diff)
 
 	// Unskilled shooters get an increased firing arc for their guns
 	// to a maximum of 30 degrees when fully untrained.
-	*dispersion_increase = *dispersion_increase + dispersion_per_skill_diff * skill_diff
+	OUT_SET(dispersion_increase, OUT_VAL(dispersion_increase) + dispersion_per_skill_diff * skill_diff)
 
 /datum/component/skill/firearms/proc/safety_fumble(mob/shooter, obj/item/gun/shoota, cancelled)
 	SIGNAL_HANDLER
-	if (cancelled || skill_level >= skill_diff_reference)
+#ifdef OPENDREAM
+	if (OUT_VAL(cancelled) || skill_level >= skill_diff_reference)
+#else
+	if (cancelled || skill_level >= skill_diff_reference) // BYOND parity: tested the pointer itself (always true)
+#endif
 		return // Trained and up will never fumble the safety. Except if morale has anything to say about that...
 
 	if (!prob(safety_fumble_per_skill_diff * (skill_diff_reference - skill_level)))
 		return // if they pass the skill check.
 
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	shooter.visible_message(
 		SPAN_DANGER("\The [shooter] fumbles with \the [shoota]'s safety!"),
 		SPAN_DANGER("You fumble with \the [shoota]'s safety!"))

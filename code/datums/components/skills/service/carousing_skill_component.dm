@@ -18,4 +18,4 @@
 
 /datum/component/skill/carousing/proc/modify_liver(owner, filter_effect, filter_strength, toxin_healing_rate, canceled)
 	SIGNAL_HANDLER
-	*filter_strength = *filter_strength * (1 + (skill_level - 1) * filter_strength_mod_per_rank)
+	OUT_SET(filter_strength, OUT_VAL(filter_strength) * (1 + (skill_level - 1) * filter_strength_mod_per_rank))

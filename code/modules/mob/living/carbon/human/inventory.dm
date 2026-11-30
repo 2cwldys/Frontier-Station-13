@@ -7,9 +7,9 @@ This saves us from having to call add_fingerprint() any time something is put in
 	set name = "quick-equip"
 	set hidden = 1
 
-	var/cancelled = FALSE
-	SEND_SIGNAL(src, COMSIG_INPUT_KEY_QUICK_EQUIP, &cancelled)
-	if (cancelled)
+	var/list/cancelled = OUT_PARAM(FALSE)
+	SEND_SIGNAL(src, COMSIG_INPUT_KEY_QUICK_EQUIP, cancelled)
+	if (OUT_VAL(cancelled))
 		return
 
 	if(ishuman(src))

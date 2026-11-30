@@ -60,4 +60,4 @@
 
 /datum/element/light_sensitivity/proc/handle_flash_protection(mob/living/carbon/human/human, base_flash_protection)
 	SIGNAL_HANDLER
-	*base_flash_protection = *base_flash_protection - 1
+	OUT_SET(base_flash_protection, OUT_VAL(base_flash_protection) - 1)

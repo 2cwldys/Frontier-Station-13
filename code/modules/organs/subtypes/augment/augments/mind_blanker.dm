@@ -45,7 +45,7 @@
 	if(is_broken())
 		return
 
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	if(wide_field || implantee == caster)
 		return
 
@@ -56,31 +56,31 @@
 	if(is_broken())
 		return
 
-	*effective_sensitivity += sensitivity_modifier
+	OUT_SET(effective_sensitivity, OUT_VAL(effective_sensitivity) + sensitivity_modifier)
 
 /obj/item/organ/internal/augment/bioaug/mind_blanker/proc/modify_ministry_empathy(minister, ministree, moodlet_value)
 	SIGNAL_HANDLER
-	if (!(*moodlet_value))
+	if (!OUT_VAL(moodlet_value))
 		return
 
 	to_chat(minister, SPAN_BAD("Why should you care how [ministree] feels?"))
-	*moodlet_value = *moodlet_value * 0.5
+	OUT_SET(moodlet_value, OUT_VAL(moodlet_value) * 0.5)
 
 /obj/item/organ/internal/augment/bioaug/mind_blanker/proc/modify_ministry_receiving(ministree, minister, moodlet_value)
 	SIGNAL_HANDLER
-	if (!(*moodlet_value))
+	if (!OUT_VAL(moodlet_value))
 		return
 
 	to_chat(ministree, SPAN_BAD("You feel nothing from [minister]'s words."))
-	*moodlet_value = *moodlet_value * 0.5
+	OUT_SET(moodlet_value, OUT_VAL(moodlet_value) * 0.5)
 
 /obj/item/organ/internal/augment/bioaug/mind_blanker/proc/modify_leadership_empathy(leader, moodlet_value)
 	SIGNAL_HANDLER
-	if (!(*moodlet_value))
+	if (!OUT_VAL(moodlet_value))
 		return
 
 	to_chat(leader, SPAN_BAD("Why should you care about how others feel?"))
-	*moodlet_value = *moodlet_value * 0.5
+	OUT_SET(moodlet_value, OUT_VAL(moodlet_value) * 0.5)
 
 /obj/item/organ/internal/augment/bioaug/mind_blanker_lethal
 	name = "lethal mind blanker"
@@ -120,7 +120,7 @@
 	if(is_broken())
 		return
 
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	if(wide_field || implantee == caster)
 		return
 
@@ -129,11 +129,11 @@
 		var/mob/living/victim = caster
 		victim.adjustBrainLoss(20)
 		victim.confused += 20
-		*cancel_return = SPAN_DANGER("Agony lances through my brain as their mind clamps down upon me!")
+		OUT_SET(cancel_return, SPAN_DANGER("Agony lances through my brain as their mind clamps down upon me!"))
 
 /obj/item/organ/internal/augment/bioaug/mind_blanker_lethal/proc/modify_sensitivity(implantee, effective_sensitivity)
 	SIGNAL_HANDLER
 	if(is_broken())
 		return
 
-	*effective_sensitivity += sensitivity_modifier
+	OUT_SET(effective_sensitivity, OUT_VAL(effective_sensitivity) + sensitivity_modifier)

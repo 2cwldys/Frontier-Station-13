@@ -43,9 +43,9 @@
 	. = data
 
 /obj/structure/machinery/computer/fusion/ui_interact(mob/user, datum/tgui/ui)
-	var/cancelled = FALSE
-	SEND_SIGNAL(user, COMSIG_USE_REACTOR_COMPUTER, &cancelled)
-	if (cancelled)
+	var/list/cancelled = OUT_PARAM(FALSE)
+	SEND_SIGNAL(user, COMSIG_USE_REACTOR_COMPUTER, cancelled)
+	if (OUT_VAL(cancelled))
 		return
 
 	ui = SStgui.try_update_ui(user, src, ui)

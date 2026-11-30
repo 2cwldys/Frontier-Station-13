@@ -779,14 +779,16 @@
 	if(!istype(user))
 		return
 
-	var/total_yield = 0
-	var/cancelled = FALSE
-	var/doafter = harvest_time
+	var/list/total_yield_out = OUT_PARAM(0)
+	var/list/cancelled = OUT_PARAM(FALSE)
+	var/list/doafter_out = OUT_PARAM(harvest_time)
 	// Check if any components on the user wish to modify the harvest.
-	SEND_SIGNAL(user, COMSIG_PLANT_HARVESTER, src, &total_yield, &cancelled, &doafter)
+	SEND_SIGNAL(user, COMSIG_PLANT_HARVESTER, src, total_yield_out, cancelled, doafter_out)
 	// And check if any components on the plant wish to modify the harvest.
-	SEND_SIGNAL(src, COMSIG_PLANT_HARVESTED, user, &total_yield, &cancelled, &doafter)
-	if (cancelled)
+	SEND_SIGNAL(src, COMSIG_PLANT_HARVESTED, user, total_yield_out, cancelled, doafter_out)
+	var/total_yield = OUT_VAL(total_yield_out)
+	var/doafter = OUT_VAL(doafter_out)
+	if (OUT_VAL(cancelled))
 		return FALSE
 
 	user.visible_message(SPAN_WARNING("[user] starts harvesting \the [display_name]"))

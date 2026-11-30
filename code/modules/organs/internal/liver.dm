@@ -92,11 +92,17 @@
 	var/toxin_healing_rate = base_toxin_healing_rate
 
 	// Optionally allow signal repliers to cancel liver filtration. Antifreeze could be a fun one.
-	var/canceled = FALSE
+	var/list/canceled = OUT_PARAM(FALSE)
 
 	// Check if any components on the user wish to mess with liver filtration.
-	SEND_SIGNAL(owner, COMSIG_LIVER_FILTER_EVENT, &filter_effect, &filter_strength, &toxin_healing_rate, &canceled)
-	if(canceled)
+	var/list/filter_effect_out = OUT_PARAM(filter_effect)
+	var/list/filter_strength_out = OUT_PARAM(filter_strength)
+	var/list/toxin_healing_rate_out = OUT_PARAM(toxin_healing_rate)
+	SEND_SIGNAL(owner, COMSIG_LIVER_FILTER_EVENT, filter_effect_out, filter_strength_out, toxin_healing_rate_out, canceled)
+	filter_effect = OUT_VAL(filter_effect_out)
+	filter_strength = OUT_VAL(filter_strength_out)
+	toxin_healing_rate = OUT_VAL(toxin_healing_rate_out)
+	if(OUT_VAL(canceled))
 		return
 
 	//Detox can heal small amounts of damage

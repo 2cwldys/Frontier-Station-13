@@ -50,36 +50,36 @@
 /datum/component/timed_life/psiblock_drugs/proc/modify_sensitivity(parent, effective_sensitivity)
 	SIGNAL_HANDLER
 
-	*effective_sensitivity = *effective_sensitivity + psi_sensitivity_modifier
+	OUT_SET(effective_sensitivity, OUT_VAL(effective_sensitivity) + psi_sensitivity_modifier)
 
 /datum/component/timed_life/psiblock_drugs/proc/cancel_power(parent, caster, cancelled, cancel_return, wide_field)
 	SIGNAL_HANDLER
 	if (prob(telepathy_cancel_probability))
-		*cancelled = TRUE
+		OUT_SET(cancelled, TRUE)
 
 /datum/component/timed_life/psiblock_drugs/proc/modify_ministry_empathy(minister, ministree, moodlet_value)
 	SIGNAL_HANDLER
-	if (!(*moodlet_value))
+	if (!OUT_VAL(moodlet_value))
 		return
 
 	to_chat(minister, SPAN_BAD("Why should you care how [ministree] feels?"))
-	*moodlet_value = *moodlet_value * 0.5
+	OUT_SET(moodlet_value, OUT_VAL(moodlet_value) * 0.5)
 
 /datum/component/timed_life/psiblock_drugs/proc/modify_ministry_receiving(ministree, minister, moodlet_value)
 	SIGNAL_HANDLER
-	if (!(*moodlet_value))
+	if (!OUT_VAL(moodlet_value))
 		return
 
 	to_chat(ministree, SPAN_BAD("You feel nothing from [minister]'s words."))
-	*moodlet_value = *moodlet_value * 0.5
+	OUT_SET(moodlet_value, OUT_VAL(moodlet_value) * 0.5)
 
 /datum/component/timed_life/psiblock_drugs/proc/modify_leadership_empathy(leader, moodlet_value)
 	SIGNAL_HANDLER
-	if (!(*moodlet_value))
+	if (!OUT_VAL(moodlet_value))
 		return
 
 	to_chat(leader, SPAN_BAD("Why should you care about how others feel?"))
-	*moodlet_value = *moodlet_value * 0.5
+	OUT_SET(moodlet_value, OUT_VAL(moodlet_value) * 0.5)
 
 
 /datum/component/timed_life/psiblock_drugs/process(seconds_per_tick)
@@ -130,12 +130,12 @@
 
 /datum/component/timed_life/psiblock_drugs/yomi_genetics/proc/check_tremor_gun(mob/shooter, accuracy_decrease, dispersion_increase)
 	SIGNAL_HANDLER
-	*accuracy_decrease = *accuracy_decrease + accuracy_penalty
-	*dispersion_increase = *dispersion_increase + dispersion_penalty
+	OUT_SET(accuracy_decrease, OUT_VAL(accuracy_decrease) + accuracy_penalty)
+	OUT_SET(dispersion_increase, OUT_VAL(dispersion_increase) + dispersion_penalty)
 
 /datum/component/timed_life/psiblock_drugs/yomi_genetics/proc/check_tremor_surgery(mob/living/user, success_rate)
 	SIGNAL_HANDLER
-	*success_rate = *success_rate + surgery_success_penalty
+	OUT_SET(success_rate, OUT_VAL(success_rate) + surgery_success_penalty)
 
 /datum/component/timed_life/psiblock_drugs/yomi_genetics/process(seconds_per_tick)
 	. = ..()

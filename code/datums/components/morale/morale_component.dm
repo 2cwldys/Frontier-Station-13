@@ -212,47 +212,52 @@
 																											*/
 /datum/component/morale/proc/modify_hit_effect(owner, mob/living/target, obj/item/weapon, power, hit_zone)
 	SIGNAL_HANDLER
-	*power = *power * (1 + (0.05 * morale_ratio))
+	OUT_SET(power, OUT_VAL(power) * (1 + (0.05 * morale_ratio)))
 
 /datum/component/morale/proc/handle_accuracy(mob/shooter, accuracy_decrease, dispersion_increase)
 	SIGNAL_HANDLER
-	*accuracy_decrease = *accuracy_decrease - morale_ratio
-	*dispersion_increase = *dispersion_increase - 10 * morale_ratio
+	OUT_SET(accuracy_decrease, OUT_VAL(accuracy_decrease) - morale_ratio)
+	OUT_SET(dispersion_increase, OUT_VAL(dispersion_increase) - 10 * morale_ratio)
 
 /datum/component/morale/proc/safety_fumble(mob/shooter, obj/item/gun/shoota, cancelled)
 	SIGNAL_HANDLER
 	// Up to 50% chance to fumble a safety when in a psionically-induced panic.
+#ifdef OPENDREAM
+	if (OUT_VAL(cancelled) || morale_points >= 0 || !prob(floor(5 * panic_chance_ceiling * -morale_ratio)))
+#else
+	// BYOND parity: this tested the pointer itself (always true), so the fumble never fired there.
 	if (cancelled || morale_points >= 0 || !prob(floor(5 * panic_chance_ceiling * -morale_ratio)))
+#endif
 		return
 
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	shooter.visible_message(
 		SPAN_DANGER("\The [shooter] fumbles with \the [shoota]'s safety in a blind panic!"),
 		SPAN_DANGER("You fumble with \the [shoota]'s safety in a blind panic!"))
 
 /datum/component/morale/proc/handle_harm_attack(mob/attacker, mob/defender, attacker_skill_level, miss_chance, rand_damage, block_chance)
 	SIGNAL_HANDLER
-	*attacker_skill_level = *attacker_skill_level + (unarmed_rank_contribution * morale_ratio)
-	*miss_chance = *miss_chance - unarmed_chance_contribution * morale_ratio
-	*block_chance = *block_chance - unarmed_chance_contribution * morale_ratio
+	OUT_SET(attacker_skill_level, OUT_VAL(attacker_skill_level) + (unarmed_rank_contribution * morale_ratio))
+	OUT_SET(miss_chance, OUT_VAL(miss_chance) - unarmed_chance_contribution * morale_ratio)
+	OUT_SET(block_chance, OUT_VAL(block_chance) - unarmed_chance_contribution * morale_ratio)
 
 /datum/component/morale/proc/handle_harm_defend(mob/defender, mob/attacker, defender_skill_level, miss_chance, rand_damage, block_chance)
 	SIGNAL_HANDLER
-	*defender_skill_level = *defender_skill_level - (unarmed_rank_contribution * morale_ratio)
-	*miss_chance = *miss_chance + unarmed_chance_contribution * morale_ratio
-	*block_chance = *block_chance + unarmed_chance_contribution * morale_ratio
+	OUT_SET(defender_skill_level, OUT_VAL(defender_skill_level) - (unarmed_rank_contribution * morale_ratio))
+	OUT_SET(miss_chance, OUT_VAL(miss_chance) + unarmed_chance_contribution * morale_ratio)
+	OUT_SET(block_chance, OUT_VAL(block_chance) + unarmed_chance_contribution * morale_ratio)
 
 /datum/component/morale/proc/handle_disarm_attack(mob/attacker, mob/defender, attacker_skill_level, disarm_cost, push_chance, disarm_chance)
 	SIGNAL_HANDLER
-	*attacker_skill_level = *attacker_skill_level + (unarmed_rank_contribution * morale_ratio)
-	*push_chance = *push_chance - unarmed_chance_contribution * morale_ratio
-	*disarm_chance = *disarm_chance - unarmed_chance_contribution * morale_ratio
+	OUT_SET(attacker_skill_level, OUT_VAL(attacker_skill_level) + (unarmed_rank_contribution * morale_ratio))
+	OUT_SET(push_chance, OUT_VAL(push_chance) - unarmed_chance_contribution * morale_ratio)
+	OUT_SET(disarm_chance, OUT_VAL(disarm_chance) - unarmed_chance_contribution * morale_ratio)
 
 /datum/component/morale/proc/handle_disarm_defend(mob/defender, mob/attacker, defender_skill_level, disarm_cost, push_chance, disarm_chance)
 	SIGNAL_HANDLER
-	*defender_skill_level = *defender_skill_level + (unarmed_rank_contribution * morale_ratio)
-	*push_chance = *push_chance + unarmed_chance_contribution * morale_ratio
-	*disarm_chance = *disarm_chance + unarmed_chance_contribution * morale_ratio
+	OUT_SET(defender_skill_level, OUT_VAL(defender_skill_level) + (unarmed_rank_contribution * morale_ratio))
+	OUT_SET(push_chance, OUT_VAL(push_chance) + unarmed_chance_contribution * morale_ratio)
+	OUT_SET(disarm_chance, OUT_VAL(disarm_chance) + unarmed_chance_contribution * morale_ratio)
 
 /datum/component/morale/proc/handle_user_move(mob/living/user, direction, delay_modifier)
 	SIGNAL_HANDLER
@@ -263,12 +268,16 @@
 		user.visible_message(
 			SPAN_DANGER("\The [user] fumbles with their mech's controls in a blind panic!"),
 			SPAN_DANGER("You fumble with your mech's controls in a blind panic!"))
-		*direction = pick(GLOB.cardinals)
+		OUT_SET(direction, pick(GLOB.cardinals))
 
-	if (direction == NORTH)
+#ifdef OPENDREAM
+	if (OUT_VAL(direction) == NORTH)
+#else
+	if (direction == NORTH) // BYOND parity: compared the pointer itself (never equal)
+#endif
 		return
 
-	*delay_modifier = *delay_modifier - 0.5 * morale_ratio
+	OUT_SET(delay_modifier, OUT_VAL(delay_modifier) - 0.5 * morale_ratio)
 
 /datum/component/morale/proc/handle_user_strafe(mob/living/user, direction, delay_modifier)
 	SIGNAL_HANDLER
@@ -279,26 +288,34 @@
 		user.visible_message(
 			SPAN_DANGER("\The [user] fumbles with their mech's controls in a blind panic!"),
 			SPAN_DANGER("You fumble with your mech's controls in a blind panic!"))
-		*direction = angle2dir(dir2angle(direction) + 180)
+#ifdef OPENDREAM
+		OUT_SET(direction, angle2dir(dir2angle(OUT_VAL(direction)) + 180))
+#else
+		OUT_SET(direction, angle2dir(dir2angle(direction) + 180)) // BYOND parity: dir2angle() got the pointer itself
+#endif
 
-	*delay_modifier = *delay_modifier - 0.5 * morale_ratio
+	OUT_SET(delay_modifier, OUT_VAL(delay_modifier) - 0.5 * morale_ratio)
 
 /datum/component/morale/proc/handle_mech_toggle_power(mob/user, cancelled, delay)
 	SIGNAL_HANDLER
-	if (parent != user || cancelled || morale_points >= 0)
+#ifdef OPENDREAM
+	if (parent != user || OUT_VAL(cancelled) || morale_points >= 0)
+#else
+	if (parent != user || cancelled || morale_points >= 0) // BYOND parity: tested the pointer itself (always true)
+#endif
 		return
 
 	if (prob(floor(panic_chance_ceiling * -morale_ratio)))
 		to_chat(user, SPAN_DANGER("The pressure on your mind overwhelms you completely. You can't even think to find the power switch..."))
-		*cancelled = TRUE
+		OUT_SET(cancelled, TRUE)
 		return
 
-	*delay = *delay - (5 * morale_ratio) SECONDS
+	OUT_SET(delay, OUT_VAL(delay) - (5 * morale_ratio) SECONDS)
 	to_chat(user, SPAN_WARNING("The pressure on your mind causes you to stumble in searching for the power switch..."))
 
 /datum/component/morale/proc/handle_surgery_modifiers(mob/living/user, success_rate)
 	SIGNAL_HANDLER
-	*success_rate = *success_rate + surgery_success_contribution * morale_ratio
+	OUT_SET(success_rate, OUT_VAL(success_rate) + surgery_success_contribution * morale_ratio)
 
 /datum/component/morale/proc/get_morale_hud(mob/living/carbon/human/user)
 	SIGNAL_HANDLER

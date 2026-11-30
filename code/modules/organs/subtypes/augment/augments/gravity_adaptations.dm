@@ -29,4 +29,4 @@
 
 /obj/item/organ/internal/augment/bioaug/gravity_adaptations/proc/negate_weakness(var/implantee, var/canceled)
 	SIGNAL_HANDLER
-	*canceled = TRUE //TODO: TCJ just make this a component I can shove onto anything.
+	OUT_SET(canceled, TRUE) //TODO: TCJ just make this a component I can shove onto anything.

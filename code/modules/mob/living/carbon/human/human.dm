@@ -1009,11 +1009,12 @@
 		return FLASH_PROTECTION_MAJOR
 
 	// Standard method, sum of modifiers.
-	var/base_flash_protection = flash_protection
+	var/list/base_flash_protection_out = OUT_PARAM(flash_protection)
 
 	// Fetch flash protection modifiers via ECS methods.
 	// Anything in this proc that doesn't hook into this signal should eventually be replaced with signal registry methods for simplicity.
-	SEND_SIGNAL(src, COMSIG_GET_FLASH_PROTECTION_MODIFIERS, &base_flash_protection)
+	SEND_SIGNAL(src, COMSIG_GET_FLASH_PROTECTION_MODIFIERS, base_flash_protection_out)
+	var/base_flash_protection = OUT_VAL(base_flash_protection_out)
 
 	if (!ignore_inherent)
 		base_flash_protection += species.inherent_eye_protection

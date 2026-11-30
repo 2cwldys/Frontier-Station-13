@@ -33,10 +33,10 @@
 
 /obj/item/organ/internal/augment/bioaug/platelet_factories/proc/stroke_risk(implantee, obj/item/organ/internal/heart/heart, blood_volume, recent_pump, pulse_mod, min_efficiency)
 	SIGNAL_HANDLER
-	*min_efficiency = *min_efficiency * 0.85
-	*pulse_mod = *pulse_mod * 0.95
+	OUT_SET(min_efficiency, OUT_VAL(min_efficiency) * 0.85)
+	OUT_SET(pulse_mod, OUT_VAL(pulse_mod) * 0.95)
 
 /obj/item/organ/internal/augment/bioaug/platelet_factories/proc/reduce_bloodloss(implantee, blood_volume, cut_bloodloss_modifier, arterial_bloodloss_modifier)
 	SIGNAL_HANDLER
-	*cut_bloodloss_modifier = *cut_bloodloss_modifier * 0.1
-	*arterial_bloodloss_modifier = *arterial_bloodloss_modifier * 0.25
+	OUT_SET(cut_bloodloss_modifier, OUT_VAL(cut_bloodloss_modifier) * 0.1)
+	OUT_SET(arterial_bloodloss_modifier, OUT_VAL(arterial_bloodloss_modifier) * 0.25)

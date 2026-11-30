@@ -291,20 +291,23 @@
 /mob/living/heavy_vehicle/proc/strafe_left(var/mob/user, var/cancelled)
 	SIGNAL_HANDLER
 	// Stop the pilot from attempting to drop the item in their hands, we're replacing it with a strafe input.
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	strafe_move(user, angle2dir(dir2angle(dir) + 90))
 
 /mob/living/heavy_vehicle/proc/strafe_right(var/mob/user, var/cancelled)
 	SIGNAL_HANDLER
 	// Stop the pilot from attempting to drop the item in their hands, we're replacing it with a strafe input.
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	strafe_move(user, angle2dir(dir2angle(dir) + 270))
 
 /mob/living/heavy_vehicle/relaymove(mob/living/user, direction, var/turn_only = FALSE)
 	. = ..()
 
-	var/delay_modifier = 0
-	SEND_SIGNAL(user, COMSIG_MECH_MOVE_WASD, &direction, &delay_modifier)
+	var/list/direction_out = OUT_PARAM(direction)
+	var/list/delay_modifier_out = OUT_PARAM(0)
+	SEND_SIGNAL(user, COMSIG_MECH_MOVE_WASD, direction_out, delay_modifier_out)
+	direction = OUT_VAL(direction_out)
+	var/delay_modifier = OUT_VAL(delay_modifier_out)
 
 	if(hallucination >= EMP_MOVE_DISRUPT && prob(30))
 		direction = pick(GLOB.cardinals)
@@ -345,8 +348,11 @@
 	if (!legs)
 		return
 
-	var/delay_modifier = 0
-	SEND_SIGNAL(user, COMSIG_MECH_MOVE_STRAFE, &direction, &delay_modifier)
+	var/list/direction_out = OUT_PARAM(direction)
+	var/list/delay_modifier_out = OUT_PARAM(0)
+	SEND_SIGNAL(user, COMSIG_MECH_MOVE_STRAFE, direction_out, delay_modifier_out)
+	direction = OUT_VAL(direction_out)
+	var/delay_modifier = OUT_VAL(delay_modifier_out)
 
 	if (!can_strafe(user, delay_modifier))
 		return

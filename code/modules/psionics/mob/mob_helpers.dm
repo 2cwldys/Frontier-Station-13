@@ -19,11 +19,11 @@
  * This is NOT a check for "Can Receive?", if you need that go use check_psi_sensitivity().
  */
 /atom/movable/proc/is_psi_blocked(mob/user, var/wide_field = FALSE)
-	var/cancelled = FALSE
-	var/cancel_return = SPAN_WARNING("[src]'s mind is inaccessible, like hitting a brick wall.")
-	SEND_SIGNAL(src, COMSIG_PSI_MIND_POWER, user, &cancelled, &cancel_return, wide_field)
-	if(cancelled || (!has_zona_bovinae() && !has_psi_aug()))
-		return cancel_return
+	var/list/cancelled = OUT_PARAM(FALSE)
+	var/list/cancel_return = OUT_PARAM(SPAN_WARNING("[src]'s mind is inaccessible, like hitting a brick wall."))
+	SEND_SIGNAL(src, COMSIG_PSI_MIND_POWER, user, cancelled, cancel_return, wide_field)
+	if(OUT_VAL(cancelled) || (!has_zona_bovinae() && !has_psi_aug()))
+		return OUT_VAL(cancel_return)
 
 /**
  * Check the "effective psi-sensitivity" of a mob. AKA: The target's RECEIVING statistic.
@@ -40,17 +40,13 @@
  * And for "Any positive mods allowed", use check_psi_sensitivity > 0
  */
 /atom/movable/proc/check_psi_sensitivity()
-	var/effective_sensitivity = 0
-	// effective_sensitivity is being sent as a Pointer by marking it with the Ampersand (&)
-	// This means that components which have a RegisterSignal() associated with this will receive the memory address of the var/effective_sensitivity in this proc.
-	// They are then allowed to add or subtract to this proc's var directly, without needing to return a number.
-	// We have to do this with a pointer because it allows us to obtain a Sum of all psi-sensitivity modifiers.
-	// If we instead relied on a Return, we would only be able to get the modifier of the first component to respond.
-	SEND_SIGNAL(src, COMSIG_PSI_CHECK_SENSITIVITY, &effective_sensitivity)
-
-	// Pointers can be problematic if they're used to point to a value on a datum, since that can cause unintended hard deletes.
-	// Here however, their use is acceptable because the pointer will cease to exist as soon as the proc reaches this return statement.
-	return effective_sensitivity
+	// effective_sensitivity is sent as an out-parameter (OUT_PARAM, signals.dm):
+	// every component with a RegisterSignal() for this adds to or subtracts from
+	// it in place, so the result is the SUM of all psi-sensitivity modifiers. A
+	// plain return value would only ever give us the first responder's.
+	var/list/effective_sensitivity = OUT_PARAM(0)
+	SEND_SIGNAL(src, COMSIG_PSI_CHECK_SENSITIVITY, effective_sensitivity)
+	return OUT_VAL(effective_sensitivity)
 
 /mob/living/check_psi_sensitivity()
 	var/effective_sensitivity = ..()

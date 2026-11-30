@@ -180,8 +180,18 @@
 			var/defender_skill_level = SKILL_LEVEL_UNFAMILIAR // Lacking any component responses, treat the defender as 'rank 1'
 			var/miss_chance = 15 // Base chance for melee attacks targeting body parts other than the torso to fail.
 			var/block_chance = 20 // Chance to block incoming attacks when in Harm or Grab intent.
-			SEND_SIGNAL(H, COMSIG_UNARMED_HARM_ATTACKER, src, &attacker_skill_level, &miss_chance, &rand_damage, &block_chance)
-			SEND_SIGNAL(src, COMSIG_UNARMED_HARM_DEFENDER, H, &defender_skill_level, &miss_chance, &rand_damage, &block_chance)
+			var/list/attacker_skill_level_out = OUT_PARAM(attacker_skill_level)
+			var/list/defender_skill_level_out = OUT_PARAM(defender_skill_level)
+			var/list/miss_chance_out = OUT_PARAM(miss_chance)
+			var/list/rand_damage_out = OUT_PARAM(rand_damage)
+			var/list/block_chance_out = OUT_PARAM(block_chance)
+			SEND_SIGNAL(H, COMSIG_UNARMED_HARM_ATTACKER, src, attacker_skill_level_out, miss_chance_out, rand_damage_out, block_chance_out)
+			SEND_SIGNAL(src, COMSIG_UNARMED_HARM_DEFENDER, H, defender_skill_level_out, miss_chance_out, rand_damage_out, block_chance_out)
+			attacker_skill_level = OUT_VAL(attacker_skill_level_out)
+			defender_skill_level = OUT_VAL(defender_skill_level_out)
+			miss_chance = OUT_VAL(miss_chance_out)
+			rand_damage = OUT_VAL(rand_damage_out)
+			block_chance = OUT_VAL(block_chance_out)
 			if (miss_chance < 1)
 				accurate = TRUE
 
@@ -325,8 +335,18 @@
 			var/disarm_cost = 0
 			var/push_chance = 25
 			var/disarm_chance = 25
-			SEND_SIGNAL(H, COMSIG_UNARMED_DISARM_ATTACKER, src, &attacker_skill_level, &disarm_cost, &push_chance, &disarm_chance)
-			SEND_SIGNAL(src, COMSIG_UNARMED_DISARM_DEFENDER, H, &defender_skill_level, &disarm_cost, &push_chance, &disarm_chance)
+			var/list/attacker_skill_level_out = OUT_PARAM(attacker_skill_level)
+			var/list/defender_skill_level_out = OUT_PARAM(defender_skill_level)
+			var/list/disarm_cost_out = OUT_PARAM(disarm_cost)
+			var/list/push_chance_out = OUT_PARAM(push_chance)
+			var/list/disarm_chance_out = OUT_PARAM(disarm_chance)
+			SEND_SIGNAL(H, COMSIG_UNARMED_DISARM_ATTACKER, src, attacker_skill_level_out, disarm_cost_out, push_chance_out, disarm_chance_out)
+			SEND_SIGNAL(src, COMSIG_UNARMED_DISARM_DEFENDER, H, defender_skill_level_out, disarm_cost_out, push_chance_out, disarm_chance_out)
+			attacker_skill_level = OUT_VAL(attacker_skill_level_out)
+			defender_skill_level = OUT_VAL(defender_skill_level_out)
+			disarm_cost = OUT_VAL(disarm_cost_out)
+			push_chance = OUT_VAL(push_chance_out)
+			disarm_chance = OUT_VAL(disarm_chance_out)
 			var/skill_difference = attacker_skill_level - defender_skill_level
 
 			if(isipc(M))

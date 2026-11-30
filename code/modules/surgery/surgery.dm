@@ -66,9 +66,9 @@
 		return FALSE
 
 	var/obj/item/organ/external/affected = target.get_organ(target_zone)
-	var/canceled = FALSE
-	SEND_SIGNAL(target, COMSIG_BEGIN_SURGERY, &canceled, affected, user, src)
-	if(canceled)
+	var/list/canceled = OUT_PARAM(FALSE)
+	SEND_SIGNAL(target, COMSIG_BEGIN_SURGERY, canceled, affected, user, src)
+	if(OUT_VAL(canceled))
 		return FALSE
 
 	return TRUE
@@ -161,7 +161,9 @@
 			var/success_rate = S.tool_quality(tool)
 
 			// Query the surgeon if they have any components that would like to modify the success chance.
-			SEND_SIGNAL(user, COMSIG_GET_SURGERY_SUCCESS_MODIFIERS, &success_rate)
+			var/list/success_rate_out = OUT_PARAM(success_rate)
+			SEND_SIGNAL(user, COMSIG_GET_SURGERY_SUCCESS_MODIFIERS, success_rate_out)
+			success_rate = OUT_VAL(success_rate_out)
 
 			// Skill modifier checks
 			for (var/skill_comp, required_level in S.skill_requirements)

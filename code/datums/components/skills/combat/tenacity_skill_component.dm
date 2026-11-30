@@ -49,14 +49,14 @@
 	// Bonus per this skill starts at rank 2 rather than 1, they simply won't have this component at rank 1.
 	var/offset_skill = skill_level - 1
 
-	*min_efficiency = *min_efficiency * (1 + (bonus_min_efficiency_per_rank * offset_skill))
-	*blood_volume = *blood_volume + (bonus_effective_bv_per_rank * offset_skill)
-	*pulse_mod = *pulse_mod * (1 + (bonus_pulse_mod_per_rank * offset_skill))
+	OUT_SET(min_efficiency, OUT_VAL(min_efficiency) * (1 + (bonus_min_efficiency_per_rank * offset_skill)))
+	OUT_SET(blood_volume, OUT_VAL(blood_volume) + (bonus_effective_bv_per_rank * offset_skill))
+	OUT_SET(pulse_mod, OUT_VAL(pulse_mod) * (1 + (bonus_pulse_mod_per_rank * offset_skill)))
 
 /datum/component/skill/tenacity/proc/reduce_bloodloss(owner, blood_volume, cut_bloodloss_modifier, arterial_bloodloss_modifier)
 	SIGNAL_HANDLER
 	// Bonus per this skill starts at rank 2 rather than 1, they simply won't have this component at rank 1.
 	var/offset_skill = skill_level - 1
 
-	*cut_bloodloss_modifier = *cut_bloodloss_modifier * (1 - (offset_skill * bonus_bleed_resist_per_rank))
-	*arterial_bloodloss_modifier = *arterial_bloodloss_modifier * (1 - (offset_skill * bonus_arterial_resist_per_rank))
+	OUT_SET(cut_bloodloss_modifier, OUT_VAL(cut_bloodloss_modifier) * (1 - (offset_skill * bonus_bleed_resist_per_rank)))
+	OUT_SET(arterial_bloodloss_modifier, OUT_VAL(arterial_bloodloss_modifier) * (1 - (offset_skill * bonus_arterial_resist_per_rank)))

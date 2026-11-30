@@ -142,11 +142,19 @@
 	var/is_stable = owner.chem_effects[CE_STABLE]
 	var/oxy = owner.get_blood_oxygenation()
 	var/circulation = owner.get_blood_circulation()
-	var/canceled = FALSE
+	var/list/canceled = OUT_PARAM(FALSE)
 
 	// Check if any components on the user wish to mess with the pulse calculations.
-	SEND_SIGNAL(owner, COMSIG_HEART_PULSE_EVENT, &pulse_mod, &is_stable, &oxy, &circulation, &canceled)
-	if(canceled)
+	var/list/pulse_mod_out = OUT_PARAM(pulse_mod)
+	var/list/is_stable_out = OUT_PARAM(is_stable)
+	var/list/oxy_out = OUT_PARAM(oxy)
+	var/list/circulation_out = OUT_PARAM(circulation)
+	SEND_SIGNAL(owner, COMSIG_HEART_PULSE_EVENT, pulse_mod_out, is_stable_out, oxy_out, circulation_out, canceled)
+	pulse_mod = OUT_VAL(pulse_mod_out)
+	is_stable = OUT_VAL(is_stable_out)
+	oxy = OUT_VAL(oxy_out)
+	circulation = OUT_VAL(circulation_out)
+	if(OUT_VAL(canceled))
 		return // Oh hey someone stopped my heart from beating via a SIGNAL response!
 
 	// If you have enough heart chemicals to be over 2, take extra damage per tick.
@@ -231,7 +239,13 @@
 		var/cut_bloodloss_modifier = base_cut_bloodloss_modifier
 		var/arterial_bloodloss_modifier = base_arterial_bloodloss_modifier
 
-		SEND_SIGNAL(owner, COMSIG_HEART_BLEED_EVENT, &blood_volume, &cut_bloodloss_modifier, &arterial_bloodloss_modifier)
+		var/list/blood_volume_out = OUT_PARAM(blood_volume)
+		var/list/cut_bloodloss_modifier_out = OUT_PARAM(cut_bloodloss_modifier)
+		var/list/arterial_bloodloss_modifier_out = OUT_PARAM(arterial_bloodloss_modifier)
+		SEND_SIGNAL(owner, COMSIG_HEART_BLEED_EVENT, blood_volume_out, cut_bloodloss_modifier_out, arterial_bloodloss_modifier_out)
+		blood_volume = OUT_VAL(blood_volume_out)
+		cut_bloodloss_modifier = OUT_VAL(cut_bloodloss_modifier_out)
+		arterial_bloodloss_modifier = OUT_VAL(arterial_bloodloss_modifier_out)
 
 		//Blood regeneration if there is some space
 		if(blood_volume < species.blood_volume && blood_volume)

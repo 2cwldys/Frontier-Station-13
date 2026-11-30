@@ -20,8 +20,12 @@
 
 /datum/component/skill/robotics/proc/use_mech_fab(mob/user, cancelled)
 	SIGNAL_HANDLER
-	if (cancelled || skill_level >= SKILL_LEVEL_TRAINED)
+#ifdef OPENDREAM
+	if (OUT_VAL(cancelled) || skill_level >= SKILL_LEVEL_TRAINED)
+#else
+	if (cancelled || skill_level >= SKILL_LEVEL_TRAINED) // BYOND parity: tested the pointer itself (always true)
+#endif
 		return
 
-	*cancelled = TRUE
+	OUT_SET(cancelled, TRUE)
 	to_chat(user, SPAN_WARNING("You have no idea how this machine works."))

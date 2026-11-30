@@ -296,9 +296,9 @@ ABSTRACT_TYPE(/obj/item/gun)
 	return
 
 /obj/item/gun/proc/toggle_firing_mode(var/mob/user, var/list/message_mobs)
-	var/cancelled = FALSE
-	SEND_SIGNAL(user, COMSIG_GUN_TOGGLE_FIRING_MODE, src, &cancelled)
-	if (cancelled)
+	var/list/cancelled = OUT_PARAM(FALSE)
+	SEND_SIGNAL(user, COMSIG_GUN_TOGGLE_FIRING_MODE, src, cancelled)
+	if (OUT_VAL(cancelled))
 		return
 
 	var/datum/firemode/new_mode = switch_firemodes(user)
@@ -474,8 +474,11 @@ ABSTRACT_TYPE(/obj/item/gun)
 			addtimer(CALLBACK(SG, PROC_REF(Fire), target, user, clickparams, pointblank, reflex, decreased_accuracy, TRUE), 1)
 
 	/// The amount of extra degrees of firing arc the gun will have from the effects of a signal raised on the user.
-	var/dispersion_increase = 0
-	SEND_SIGNAL(user, COMSIG_BEFORE_GUN_FIRE, &accuracy_decrease, &dispersion_increase)
+	var/list/accuracy_decrease_out = OUT_PARAM(accuracy_decrease)
+	var/list/dispersion_increase_out = OUT_PARAM(0)
+	SEND_SIGNAL(user, COMSIG_BEFORE_GUN_FIRE, accuracy_decrease_out, dispersion_increase_out)
+	accuracy_decrease = OUT_VAL(accuracy_decrease_out)
+	var/dispersion_increase = OUT_VAL(dispersion_increase_out)
 
 	//actually attempt to shoot
 	var/turf/targloc = get_turf(target) //cache this in case target gets deleted during shooting, e.g. if it was a securitron that got destroyed.
