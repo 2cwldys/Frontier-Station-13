@@ -3,5 +3,5 @@
 	url = https://github.com/SpaiR/StrongDMM.git
 [submodule "engine"]
 	path = engine
-	url = https://github.com/2cwldys/Frontier-Station-13-OpenDream.git
+	url = https://github.com/2cwldys/OpenDream.git
 	branch = fs13

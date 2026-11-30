@@ -17,7 +17,7 @@ and roadmap live in the project plan; the licensing picture is in
 | What | Where |
 | --- | --- |
 | Game (this repo, AGPL-3.0) | the repo root, branch `opendream` |
-| Engine: OpenDream fork, MIT | `engine/` submodule (`Frontier-Station-13-OpenDream`, branch `fs13`) |
+| Engine: OpenDream fork, MIT | `engine/` submodule (`2cwldys/OpenDream`, branch `fs13`) |
 | Map editor | `tools/StrongDMM/` submodule (GPL-3.0, pinned release) |
 | 64-bit rust_g for OpenDream | `rust_g64.dll` / `librust_g64.so` beside the 32-bit BYOND ones; `rust_g64.dll.patch` records how it was built |
 | Compiler output | `aurorastation.json` beside the `.dme` (gitignored) |
@@ -29,7 +29,7 @@ Three repositories, three licenses, no code crossing between them:
 | Repository | License | Holds | Depends on |
 | --- | --- | --- | --- |
 | `Frontier-Station-13` (this one) | AGPL-3.0 | the game: DM code, maps, icons, sounds, tgui, configs, scripts, CI | `engine/` submodule, `tools/StrongDMM/` submodule, 64-bit rust_g binaries built from the Aurora rust-g fork |
-| `Frontier-Station-13-OpenDream` | MIT | the engine fork: upstream OpenDream plus the `fs13` branch with FS13's engine fixes (each also offered upstream) | `RobustToolbox/` submodule (upstream's, MIT), `tools/StrongDMM/` submodule |
+| `2cwldys/OpenDream`, a GitHub fork of `OpenDreamProject/OpenDream` | MIT | the engine fork: upstream OpenDream on `master`, plus the `fs13` branch with FS13's engine fixes (each also offered upstream) | `RobustToolbox/` submodule (upstream's, MIT), `tools/StrongDMM/` submodule |
 | `SpaiR/StrongDMM` (upstream, not forked) | GPL-3.0 | the map editor | -- |
 
 Rules that keep this compliant: engine code never lands in the game repo and
@@ -40,17 +40,18 @@ with AGPL-3.0, and inside the MIT repo it is a mere aggregate); every binary
 that is not built from this repo's own sources carries its provenance
 (`rust_g64.dll.patch`, `THIRD_PARTY_LICENSES.md`).
 
-Working-copy layout used for the port (any parent folder works; `..` sibling
-lookup in `scripts/build-opendream.*` assumes this one):
+Working-copy layout used for the port (any parent folder works; the scripts
+find the engine clone beside the game as `..\Frontier-Station-13-OpenDream` or,
+the name a plain clone of the fork gets, `..\OpenDream`):
 
 ```
 D:\FS13\
   Frontier-Station-13\             game clone, branch opendream
-    engine\                        -> Frontier-Station-13-OpenDream @ fs13 (submodule)
+    engine\                        -> 2cwldys/OpenDream @ fs13 (submodule)
     tools\StrongDMM\               -> SpaiR/StrongDMM @ release tag (submodule)
     rust_g64.dll (+ .patch)        64-bit rust_g for OpenDream
     aurorastation.json             DMCompiler output (gitignored)
-  Frontier-Station-13-OpenDream\   engine fork clone, branch fs13, remote upstream = OpenDreamProject
+  Frontier-Station-13-OpenDream\   engine fork clone, branch fs13, origin = 2cwldys/OpenDream, upstream = OpenDreamProject
     bin\DMCompiler\                built compiler
     bin\Content.Server\            built server (OpenDreamServer.dll)
     RobustToolbox\                 engine's own submodule
@@ -68,9 +69,12 @@ Windows paths are shown, every script has a `.sh` twin.
 
 1. **Publish the two repositories** (once). `D:\FS13\WHICH-REPO-IS-WHICH.txt` is the
    legend. The engine fork goes first, because the game branch points at a
-   commit in it: create an empty GitHub repository named
-   `Frontier-Station-13-OpenDream`, add `D:\FS13\Frontier-Station-13-OpenDream` to
-   GitHub Desktop and publish branches `fs13` and `master`. Then push the game's
+   commit in it. The fork is `https://github.com/2cwldys/OpenDream`, a GitHub fork
+   of OpenDreamProject/OpenDream whose `master` already matches upstream: add the
+   engine clone (`D:\FS13\Frontier-Station-13-OpenDream`, `origin` = that fork) to
+   GitHub Desktop and publish its `fs13` branch. GitHub keeps Actions off in a
+   fork until you enable them in its Actions tab; do that for its CI to build
+   `fs13`. Then push the game's
    `opendream` branch from a checkout that already has it checked out (the
    port's own clone, `D:\FS13\Frontier-Station-13`), never by switching the live
    server's checkout to it: checking `opendream` out there swaps the files the
@@ -159,8 +163,9 @@ drydock. The persistence round trip against a database. The Linux packages.
   stacks; the cause itself is open.
 * **Nothing is upstream yet.** The fork's changes, listed under "One codebase,
   two engines" and in the fork's README, have not been offered to
-  OpenDreamProject. Pull requests need a GitHub fork of OpenDream under your
-  account.
+  OpenDreamProject. `2cwldys/OpenDream` is a GitHub fork of
+  OpenDreamProject/OpenDream, so each change can go upstream as a pull request
+  from a branch there.
 
 ## Requirements
 

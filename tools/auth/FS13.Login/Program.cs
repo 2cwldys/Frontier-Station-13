@@ -354,6 +354,7 @@ static class ClientLocator {
         var repoRoot = Path.GetFullPath(Path.Combine(here, "..", "..", "..", ".."));
         candidates.Add(Path.Combine(repoRoot, "engine", "bin", "Content.Client", "OpenDreamClient.dll"));
         candidates.Add(Path.Combine(repoRoot, "..", "Frontier-Station-13-OpenDream", "bin", "Content.Client", "OpenDreamClient.dll"));
+        candidates.Add(Path.Combine(repoRoot, "..", "OpenDream", "bin", "Content.Client", "OpenDreamClient.dll"));
         return candidates.Select(Path.GetFullPath).FirstOrDefault(File.Exists);
     }
 

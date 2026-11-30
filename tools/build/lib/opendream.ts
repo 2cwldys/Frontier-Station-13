@@ -5,7 +5,7 @@ import Juke from "../juke/index.js";
 /**
  * OpenDream toolchain wrappers, the counterpart of byond.ts.
  *
- * The engine is the `engine/` submodule (Frontier-Station-13-OpenDream). Its
+ * The engine is the `engine/` submodule (the 2cwldys/OpenDream fork). Its
  * own build drops each project under engine/bin/<Project>/ (the OutputPath in
  * every .csproj there), which is where these look by default. Override with
  * OPENDREAM_ENGINE_DIR / OPENDREAM_BIN_DIR to point at a build elsewhere, and
