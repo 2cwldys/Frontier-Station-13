@@ -50,7 +50,8 @@ default, ACCOUNTS.md) is asked once more.
 | To | Do |
 | --- | --- |
 | connect to another server | `FS13.Login --server host:port`, or edit `SERVER` in `fs13-login.txt` |
-| sign out, or sign in as someone else | `FS13.Login --forget`, then run it again |
+| sign out, or sign in as someone else | answer F when FS13.Login shows the saved login (it asks at every start; Enter keeps it), or `FS13.Login --forget` |
+| read a message after the window closed | `fs13-login.log` beside FS13.Login holds everything it printed (never a password) |
 | use a Space Station 14 account | `FS13.Login --ss14`, or choose 2 at the first question |
 
 (`FS13.Login.exe` on Windows, `./FS13.Login` on Linux.)

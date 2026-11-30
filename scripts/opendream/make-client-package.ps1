@@ -539,7 +539,24 @@ try {
 
     Assert-ArchivesWritable $platforms
     $built = @()
-    foreach ($p in $platforms) { $built += New-ClientPackage $p $engineSrc $engineSha }
+    try {
+        foreach ($p in $platforms) { $built += New-ClientPackage $p $engineSrc $engineSha }
+    }
+    finally {
+        # The package builds share the engine's own client build folder (bin\Content.Client), and a build
+        # for another system or runtime leaves it emptied or built for that system. A server started from
+        # this engine sends that folder's client code to every player who connects and stops without it,
+        # so it is built again here, for this machine, exactly as build-opendream leaves it.
+        if (Test-Path (Join-Path $engineSrc 'bin\Content.Server\OpenDreamServer.dll')) {
+            Write-Host ">>> Rebuilding the engine's own client build (bin\Content.Client), which the server needs"
+            Push-Location $engineSrc
+            try { & $dotnet build OpenDreamClient/OpenDreamClient.csproj -c Release -nodeReuse:false /v:q | Out-Host }
+            finally { Pop-Location }
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "WARNING: rebuilding bin\Content.Client failed; run in $engineSrc : dotnet build OpenDreamClient/OpenDreamClient.csproj -c Release" -ForegroundColor Yellow
+            }
+        }
+    }
 
     $mb = { param($path) '{0:N0} MB' -f ((Get-Item $path).Length / 1MB) }
     Write-Host ''

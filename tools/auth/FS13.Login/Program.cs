@@ -34,7 +34,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
+RunLog.Start();
 var options = Options.Parse(args);
+var interactive = !Console.IsInputRedirected && !options.Headless;
 var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
 
 if (options.Forget) {
@@ -48,6 +50,16 @@ if (options.Forget) {
 // A saved login decides by itself; otherwise the player picks once: FS13 account, SS14 account,
 // or a new FS13 account. --ss14 / --register answer the question from the command line.
 var cached = TokenCache.Load();
+if (cached is not null && interactive && options.Username is null && options.Password is null && !options.Register) {
+    var kind = cached.Auth.Equals(options.Ss14Auth, StringComparison.OrdinalIgnoreCase) ? "Space Station 14 account" : $"account at {cached.Auth}";
+    Console.Write($"Saved login: {cached.Username} ({kind}). Press Enter to use it, or type F to forget it and sign in with another account: ");
+    var choice = Console.ReadLine()?.Trim() ?? "";
+    if (choice.Equals("f", StringComparison.OrdinalIgnoreCase)) {
+        TokenCache.Delete();
+        cached = null;
+        Console.WriteLine("Saved login forgotten.");
+    }
+}
 var register = options.Register;
 string? authUrl = null;
 if (options.Ss14)
@@ -81,13 +93,18 @@ if (!server.Contains(':'))
 // ---- 1. a valid login token: cached, refreshed, or freshly obtained ----
 Login? login = null;
 if (cached is not null && cached.Auth == authUrl && (options.Username is null || cached.Username.Equals(options.Username, StringComparison.OrdinalIgnoreCase))) {
-    if (await Ping(http, authUrl, cached.Token)) {
+    var valid = await Ping(http, authUrl, cached.Token);
+    if (valid == true) {
         login = cached;
         if (cached.ExpireTime - DateTimeOffset.UtcNow < TimeSpan.FromDays(15))
             login = await Refresh(http, authUrl, cached) ?? cached;
         Console.WriteLine($"Signed in as {login.Username} (saved login).");
-    } else {
+    } else if (valid == false) {
+        Console.WriteLine("The saved login has expired or was revoked; sign in again.");
         TokenCache.Delete();
+    } else {
+        Console.Error.WriteLine($"Cannot reach the account server at {authUrl}. Is it running? (On the server's PC: scripts\\opendream\\auth-server.bat)");
+        return Fail(1);
     }
 }
 
@@ -125,7 +142,14 @@ try {
     if (mode == "Disabled")
         Console.WriteLine("Note: this server does not check accounts; your name is whatever you typed.");
 } catch (Exception e) {
-    Console.WriteLine($"Could not read http://{server}/info ({e.Message}); connecting anyway, the client will take the key from the server.");
+    Console.WriteLine($"Cannot reach the game server at {server} ({e.Message}).");
+    Console.WriteLine("Check the address: an OpenDream server uses port 1212 unless it was started with another (BYOND ports such as 27016 do not work), and it must be running.");
+    if (interactive) {
+        Console.Write("Start the game anyway? (y/N): ");
+        var go = Console.ReadLine()?.Trim() ?? "";
+        if (!go.StartsWith('y') && !go.StartsWith('Y'))
+            return Fail(5);
+    }
 }
 
 // ---- 3. the client folder, updated if the server was built for a newer one ----
@@ -200,6 +224,8 @@ static string WithSlash(string url) => url.EndsWith('/') ? url : url + "/";
 
 /// <summary>Started by double-click on Windows, the console closes with the program: keep an error readable.</summary>
 static int Fail(int code) {
+    if (RunLog.Path is not null)
+        Console.WriteLine($"(Everything above is also in {RunLog.Path})");
     if (OperatingSystem.IsWindows() && !Console.IsInputRedirected && !Console.IsOutputRedirected) {
         Console.WriteLine("Press Enter to close.");
         Console.ReadLine();
@@ -220,14 +246,17 @@ static string AskHidden(string prompt) {
     return password;
 }
 
-static async Task<bool> Ping(HttpClient http, string authUrl, string token) {
+/// <summary>True: the token is valid. False: the account server refused it. Null: the server could not be asked.</summary>
+static async Task<bool?> Ping(HttpClient http, string authUrl, string token) {
     try {
         using var request = new HttpRequestMessage(HttpMethod.Get, authUrl + "api/auth/ping");
         request.Headers.Authorization = new AuthenticationHeaderValue("SS14Auth", token);
         using var response = await http.SendAsync(request);
-        return response.IsSuccessStatusCode;
+        if (response.IsSuccessStatusCode)
+            return true;
+        return response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden ? false : null;
     } catch (Exception) {
-        return false;
+        return null;
     }
 }
 
@@ -280,7 +309,14 @@ static async Task<Login?> Authenticate(HttpClient http, string authUrl, string u
 }
 
 static async Task<bool> Register(HttpClient http, string authUrl, string username, string password) {
-    using var response = await http.PostAsJsonAsync(authUrl + "api/auth/register", new { username, email = "", password });
+    HttpResponseMessage response;
+    try {
+        response = await http.PostAsJsonAsync(authUrl + "api/auth/register", new { username, email = "", password });
+    } catch (Exception e) {
+        Console.Error.WriteLine($"Cannot reach the account server at {authUrl}: {e.Message}");
+        return false;
+    }
+    using var _ = response;
     if (response.IsSuccessStatusCode)
         return true;
     var body = response.Content.Headers.ContentLength > 0 ? await response.Content.ReadFromJsonAsync<JsonNode>() : null;
@@ -678,5 +714,51 @@ static class SystemCheck {
     private static string Prompt(string text) {
         Console.Write($"{text}: ");
         return Console.ReadLine()?.Trim() ?? "";
+    }
+}
+
+/// <summary>
+/// Everything FS13.Login prints also goes to fs13-login.log beside it (or in the user's FS13 data folder
+/// when that folder is not writable), so a message is still readable after the window closes. Passwords
+/// are never printed, so they never reach the log. A crash is printed and, on Windows, waits for Enter.
+/// </summary>
+static class RunLog {
+    public static string? Path { get; private set; }
+
+    public static void Start() {
+        foreach (var dir in new[] { AppContext.BaseDirectory, System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create), "FS13") }) {
+            try {
+                Directory.CreateDirectory(dir);
+                var path = System.IO.Path.Combine(dir, "fs13-login.log");
+                var file = new StreamWriter(path, append: false) { AutoFlush = true };
+                file.WriteLine($"FS13.Login {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+                Console.SetOut(new Tee(Console.Out, file));
+                Console.SetError(new Tee(Console.Error, file));
+                Path = path;
+                break;
+            } catch (Exception) {
+                // not writable: try the next folder, or run without a log
+            }
+        }
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => {
+            Console.Error.WriteLine($"FS13.Login stopped with an error: {(e.ExceptionObject as Exception)?.Message ?? e.ExceptionObject.ToString()}");
+            if (Path is not null)
+                Console.Error.WriteLine($"(The details are in {Path})");
+            if (e.ExceptionObject is Exception ex && Path is not null) {
+                try { File.AppendAllText(Path, ex.ToString() + Environment.NewLine); } catch (Exception) { }
+            }
+            if (OperatingSystem.IsWindows() && !Console.IsInputRedirected) {
+                Console.Error.WriteLine("Press Enter to close.");
+                Console.ReadLine();
+            }
+        };
+    }
+
+    private sealed class Tee(TextWriter screen, TextWriter file) : TextWriter {
+        public override System.Text.Encoding Encoding => screen.Encoding;
+        public override void Write(char value) { screen.Write(value); file.Write(value); }
+        public override void Write(string? value) { screen.Write(value); file.Write(value); }
+        public override void WriteLine(string? value) { screen.WriteLine(value); file.WriteLine(value); }
+        public override void Flush() { screen.Flush(); file.Flush(); }
     }
 }
