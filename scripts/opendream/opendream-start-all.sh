@@ -92,6 +92,12 @@ else
         printf '    %02d:%02d  %s\n' $((ELAPSED / 60)) $((ELAPSED % 60)) "$([ -n "$STATUS" ] && echo 'world loaded, persistence still loading' || echo starting)"
     done
     od_heavy_exit
+    # The four-core limit is for the boot only: in play the server and everything under it get every core.
+    if [ "$READY" -eq 1 ] && command -v taskset >/dev/null 2>&1; then
+        for pid in $(pgrep -g "$SERVER_PID" 2>/dev/null); do
+            taskset -a -p -c "0-$(( $(nproc) - 1 ))" "$pid" >/dev/null 2>&1
+        done
+    fi
     if [ "$READY" -eq 1 ]; then
         ELAPSED=$(( $(date +%s) - START ))
         printf 'READY after %02d:%02d.\n' $((ELAPSED / 60)) $((ELAPSED % 60))

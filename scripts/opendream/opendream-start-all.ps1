@@ -122,6 +122,15 @@ if ($status -or $procs.Server.Count -gt 0) {
         }
         if ($ready) {
             Write-Host ("READY after {0:mm\:ss}." -f ((Get-Date) - $started)) -ForegroundColor Green
+            # The four-core limit is for the boot only: in play the server gets every core again.
+            $allCores = [IntPtr][long]((1L -shl [Environment]::ProcessorCount) - 1)
+            $running = Get-FS13Processes
+            foreach ($process in @($running.Server) + @($running.Launcher)) {
+                try { (Get-Process -Id $process.ProcessId).ProcessorAffinity = $allCores } catch { }
+            }
+            Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -like 'python*' -and $_.CommandLine -like '*discord_status_bot.py*' } |
+                ForEach-Object { try { (Get-Process -Id $_.ProcessId).ProcessorAffinity = $allCores } catch { } }
         } elseif ($window.HasExited) {
             Write-Host 'ERROR: the game server window closed during the boot; run run-opendream.bat on its own to see why.' -ForegroundColor Red
             exit 1
