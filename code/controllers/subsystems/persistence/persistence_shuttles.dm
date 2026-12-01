@@ -1152,7 +1152,7 @@ GLOBAL_LIST_EMPTY(drydock_console_by_z)
 	cq.Execute()
 	if(SSpersistence.databaseCheckQueryResult(cq, "drydockShipLedgerRestore crew"))
 		while(cq.NextRow())
-			var/datum/drydock_ship/DS = GLOB.drydock_ships[cq.item[1]]
+			var/datum/drydock_ship/DS = GLOB.drydock_ships["[cq.item[1]]"]
 			if(istype(DS))
 				DS.crew_ckeys |= "[cq.item[2]]|[cq.item[3]]"
 				crew_loaded++
