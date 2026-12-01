@@ -183,7 +183,17 @@ if (-not $SkipEngine) {
         & $dotnet run --project OpenDreamPackageTool -c Release -- --server --hybrid-acz --configuration Release --platform $Platform --output $engineOut
         if ($LASTEXITCODE -ne 0) { throw "OpenDreamPackageTool failed ($LASTEXITCODE)" }
     }
-    finally { Pop-Location }
+    finally {
+        # The package tool builds for $Platform into the same bin\Content.Server and bin\Content.Client folders
+        # this checkout runs from (run-opendream, opendream-connect), leaving them without their runtimeconfig.json:
+        # build them again the ordinary way so packaging never breaks the local server and client.
+        Write-Host '>>> Rebuilding the local engine (bin\Content.Server, bin\Content.Client) after packaging'
+        foreach ($project in 'OpenDreamServer\OpenDreamServer.csproj', 'OpenDreamClient\OpenDreamClient.csproj') {
+            & $dotnet build $project -c Release -nodeReuse:false /v:q | Out-Host
+            if ($LASTEXITCODE -ne 0) { Write-Host "WARNING: rebuilding $project failed ($LASTEXITCODE); run scripts\opendream\build-opendream.ps1 -BuildEngine" }
+        }
+        Pop-Location
+    }
 } else {
     Write-Host '>>> -SkipEngine: reusing the engine package already in the export folder'
 }
