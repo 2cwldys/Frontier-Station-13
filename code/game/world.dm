@@ -412,6 +412,14 @@ GLOBAL_LIST_INIT(world_api_rate_limit, list())
 		else
 			log_misc("Unknown setting while setting up database connection. Filename: '[filename]', value: '[value]'.")
 
+#ifdef OPENDREAM
+	// The same database copy as SSdbcore uses (FS13_DB_DATABASE, see GetDBConfig()), for the local database only.
+	if(filename == "config/dbconfig.txt")
+		var/od_database = world.GetConfig("env", "FS13_DB_DATABASE")
+		if(od_database)
+			data["database"] = od_database
+#endif
+
 	return new/DBConnection(data["address"], data["port"], data["database"], data["login"], data["password"])
 
 /proc/setup_database_connection(var/DBConnection/con)

@@ -241,6 +241,15 @@ SUBSYSTEM_DEF(dbcore)
 		else
 			log_subsystem_dbcore("Unknown setting while setting up database connection. Filename: 'config/dbconfig.txt', value: '[value]'.")
 
+#ifdef OPENDREAM
+	// An OpenDream test server runs on a copy of the database: the start scripts name it in the FS13_DB_DATABASE
+	// environment variable (scripts/opendream/opendream-start-all, run-opendream -Database). A BYOND server in
+	// the same folder keeps the database config/dbconfig.txt names.
+	var/od_database = world.GetConfig("env", "FS13_DB_DATABASE")
+	if(od_database)
+		data["database"] = od_database
+#endif
+
 	return data
 
 /// Establish a Connection with the Database if we are not already connected
