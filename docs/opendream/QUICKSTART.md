@@ -8,9 +8,21 @@ the details.
 click the address bar, type `cmd`, press Enter. Type each command in that
 window.
 
-**Database:** in the folder your live server uses, the OpenDream server loads
-and saves the live database. Back it up first (`scripts\db_backup.bat`), and
-never run a BYOND and an OpenDream server on it at the same time.
+**Database:** the OpenDream server runs on a **copy** of the live database
+(`aurora_persist_od`), so testing on OpenDream never changes your real
+characters, money or ships. Make the copy, and refresh it whenever you want
+current data, with:
+
+```
+scripts\opendream\opendream-db-copy.bat
+```
+
+It asks before replacing the copy, and refuses while an OpenDream server runs.
+Your BYOND server keeps using the live database as always. Only when OpenDream
+is proven to save exactly like BYOND should it use the live one
+(`opendream-start-all.bat -LiveDatabase`); back it up first
+(`scripts\db_backup.bat`), and never run a BYOND and an OpenDream server on
+the same database at the same time.
 
 ## 1. Build
 
@@ -50,10 +62,13 @@ Start Docker Desktop first if the game uses the database. Then:
 scripts\opendream\opendream-start-all.bat
 ```
 
-It starts the database, the account service and the game server (with the
-Discord status bot), each in its own window, and waits until players can join.
-Worked when it prints `READY` (10 to 20 minutes). Anything already running is
-left alone.
+It starts the database, the account service and the game server, each in its
+own window, and waits until players can join. Worked when it prints `READY`
+(about 9 minutes). Anything already running is left alone.
+
+On the database copy the Discord status bot is **not** started, so a test
+server never shows up on your community's Discord. `-DiscordBot` starts it
+anyway; on the live database it always starts.
 
 Stop everything with:
 
