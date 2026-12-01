@@ -1,3 +1,6 @@
+// Compiled only with FS13_HORIZON_MAP_CODE defined. The Frontier map (maps/frontier/code) defines these same types,
+// and the Horizon files are included after it, so these copies would replace the Frontier ones.
+#ifdef FS13_HORIZON_MAP_CODE
 //-// Burglar Shuttle //-//
 
 /datum/shuttle/autodock/multi/antag/burglar_ship
@@ -240,3 +243,4 @@
 	docking_controller = "crescent_shuttle_bay"
 	base_turf = /turf/unsimulated/floor/plating
 	base_area = /area/centcom
+#endif

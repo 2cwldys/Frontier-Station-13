@@ -240,3 +240,16 @@
 	docking_controller = "crescent_shuttle_bay"
 	base_turf = /turf/unsimulated/floor/plating
 	base_area = /area/centcom
+
+// Escape pods: the shared definitions (code/modules/shuttles/escape_pods.dm) name the Horizon's pod areas.
+/datum/shuttle/autodock/ferry/escape_pod/pod/escape_pod1
+	shuttle_area = /area/frontier/shuttle/escape_pod/pod1
+
+/datum/shuttle/autodock/ferry/escape_pod/pod/escape_pod2
+	shuttle_area = /area/frontier/shuttle/escape_pod/pod2
+
+/datum/shuttle/autodock/ferry/escape_pod/pod/escape_pod3
+	shuttle_area = /area/frontier/shuttle/escape_pod/pod3
+
+/datum/shuttle/autodock/ferry/escape_pod/pod/escape_pod4
+	shuttle_area = /area/frontier/shuttle/escape_pod/pod4

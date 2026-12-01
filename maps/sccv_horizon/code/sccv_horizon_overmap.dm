@@ -59,6 +59,9 @@
 	skybox_image.pixel_y = rand(128,256)
 	return skybox_image
 
+// Compiled only with FS13_HORIZON_MAP_CODE defined. The Frontier map (maps/frontier/code) defines the shuttle overmap types below,
+// and the Horizon files are included after it, so these copies would replace the Frontier ones.
+#ifdef FS13_HORIZON_MAP_CODE
 //
 // ------------------------------------------- intrepid
 //
@@ -230,3 +233,4 @@
 	name = "\improper Quark control console"
 	shuttle_tag = "Quark"
 	req_access = list(ACCESS_XENOARCH, ACCESS_RESEARCH)
+#endif

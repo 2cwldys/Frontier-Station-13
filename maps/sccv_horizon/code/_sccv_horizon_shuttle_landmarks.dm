@@ -1,3 +1,6 @@
+// Compiled only with FS13_HORIZON_MAP_CODE defined. The Frontier map (maps/frontier/code) defines these same types,
+// and the Horizon files are included after it, so these copies would replace the Frontier ones.
+#ifdef FS13_HORIZON_MAP_CODE
 
 // ================================ hangars
 
@@ -192,3 +195,4 @@
 /obj/effect/shuttle_landmark/horizon/exterior/sneaky/starboard_nacelle_2
 	name = "Deck Two, Starboard Nacelle 2"
 	landmark_tag = "nav_horizon_exterior_sneaky_starboard_nacelle_2"
+#endif
