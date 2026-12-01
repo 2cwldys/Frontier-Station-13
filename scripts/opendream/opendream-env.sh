@@ -154,3 +154,92 @@ od_engine_source() {
         return 1
     fi
 }
+
+# ---- heavy jobs: one at a time, four cores ----
+# Engine builds, the game compile and a server boot load every core, and a PC can shut down from heat
+# when they overlap. The lock file is HEAVY_JOB_LOCK, or D:\temp\HEAVY-JOB.lock on the PC that has one
+# (/d/temp in Git Bash, /mnt/d/temp in WSL), shared with every other build there; none otherwise.
+od_heavy_lock_path() {
+    if [ -n "${HEAVY_JOB_LOCK:-}" ]; then echo "$HEAVY_JOB_LOCK"
+    elif [ -d /d/temp ]; then echo /d/temp/HEAVY-JOB.lock
+    elif [ -d /mnt/d/temp ]; then echo /mnt/d/temp/HEAVY-JOB.lock
+    fi
+}
+
+# Takes the lock (waiting while someone else holds it) and sets OD_HEAVY_STAMP; od_heavy_exit releases it.
+od_heavy_enter() {
+    local lock holder last=''
+    lock="$(od_heavy_lock_path)"
+    OD_HEAVY_STAMP=''
+    [ -n "$lock" ] || return 0
+    OD_HEAVY_STAMP="fs13 $1 $(date +%Y-%m-%dT%H:%M:%S) pid $$"
+    while ! ( set -o noclobber; printf '%s' "$OD_HEAVY_STAMP" > "$lock" ) 2>/dev/null; do
+        holder="$(cat "$lock" 2>/dev/null)"
+        if [ "$holder" != "$last" ]; then
+            echo "Waiting: another heavy job is running ($lock says: $holder). Checking every 30 seconds; nothing heavy starts until it is done."
+            last="$holder"
+        fi
+        sleep 30
+    done
+}
+
+od_heavy_exit() {
+    local lock
+    lock="$(od_heavy_lock_path)"
+    if [ -n "$lock" ] && [ -n "${OD_HEAVY_STAMP:-}" ] && [ "$(cat "$lock" 2>/dev/null)" = "$OD_HEAVY_STAMP" ]; then
+        rm -f "$lock"
+    fi
+    OD_HEAVY_STAMP=''
+}
+
+# A command prefix that keeps a program on four cores (taskset, Linux), or nothing where that is not available.
+od_four_cores() {
+    if command -v taskset >/dev/null 2>&1 && [ "$(nproc 2>/dev/null || echo 1)" -ge 8 ]; then
+        echo "taskset -c 0-3"
+    fi
+}
+
+# ---- talking to a running game server ----
+# get_serverstatus from the game server's topic port (OpenDream: opendream.topic_port, 25567 by default,
+# 127.0.0.1 only), the query the Discord status bot sends. Prints "<persistence_ready 0|1> <players>
+# <saving 0|1> <saved_ago seconds, -1 = none yet>"; returns 1 when nothing answers, 2 without Python 3.
+od_python() {
+    local candidate
+    for candidate in python3 python; do
+        if "$candidate" -c 'import sys; sys.exit(sys.version_info[0] != 3)' >/dev/null 2>&1; then
+            echo "$candidate"; return 0
+        fi
+    done
+    return 1
+}
+
+od_status() {
+    local python
+    python="$(od_python)" || return 2
+    "$python" - "${1:-25567}" <<'PY'
+import json, socket, struct, sys
+port = int(sys.argv[1])
+payload = b'?{"query":"get_serverstatus"}'
+packet = b"\x00\x83" + struct.pack(">H", len(payload) + 6) + b"\x00" * 5 + payload + b"\x00"
+def read(sock, count):
+    data = b""
+    while len(data) < count:
+        chunk = sock.recv(count - len(data))
+        if not chunk:
+            raise OSError("closed")
+        data += chunk
+    return data
+try:
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        sock.settimeout(5)
+        sock.sendall(packet)
+        header = read(sock, 5)
+        if header[:2] != b"\x00\x83" or header[4] != 0x06:
+            sys.exit(1)
+        body = read(sock, struct.unpack(">H", header[2:4])[0] - 1)
+    data = json.loads(body.rstrip(b"\x00").decode("utf-8", "replace")).get("data") or {}
+except Exception:
+    sys.exit(1)
+print(int(bool(data.get("persistence_ready"))), data.get("players", 0), int(bool(data.get("saving"))), data.get("saved_ago", -1))
+PY
+}

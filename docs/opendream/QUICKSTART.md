@@ -44,19 +44,27 @@ Windows asks.
 
 ## 3. Start
 
-Two windows, both left open:
+Start Docker Desktop first if the game uses the database. Then:
 
 ```
-scripts\opendream\auth-server.bat
+scripts\opendream\opendream-start-all.bat
 ```
 
+It starts the database, the account service and the game server (with the
+Discord status bot), each in its own window, and waits until players can join.
+Worked when it prints `READY` (10 to 20 minutes). Anything already running is
+left alone.
+
+Stop everything with:
+
 ```
-scripts\opendream\run-opendream.bat -AuthServer own
+scripts\opendream\opendream-stop-all.bat
 ```
 
-Worked when the second window shows `Initializations complete` (15 to 20
-minutes). Close a window to stop it. The Discord status bot starts and stops
-with the server by itself.
+It stops the game server right after a save, so nothing is lost: at once if
+the last save is under 2 minutes old, otherwise at the next save (every 30
+minutes; an admin's "Force Persistence Save" in game ends the wait). `-Now`
+stops without waiting and loses what changed since the last save.
 
 ## 4. Make your account an admin
 
@@ -88,6 +96,18 @@ You get `dist\fs13-client-win-x64.zip` (Windows) and
 
 ## 6. Test it yourself
 
+On this PC, the quickest way:
+
+```
+scripts\opendream\opendream-connect.bat
+```
+
+It asks for your account and joins the local server with this checkout's own
+client. `-Forget` drops a saved login first, `-NoSignIn` joins without an
+account (as `localhost@<name>`, no admin rights) to test the game alone.
+
+As a player would:
+
 1. Unzip `dist\fs13-client-win-x64.zip` anywhere.
 2. Run `FS13.Login.exe`, choose `1` (FS13 account), type your name and password.
 3. It starts the game and joins. Worked when you are in the lobby.
@@ -112,6 +132,7 @@ ckey: ACCOUNTS.md, "Bringing your BYOND players over".
 | who may create accounts | `config\authconfig.txt`, `REGISTRATION open` or `closed` | restart window 1 |
 | who gets a name both FS13 and Space Station 14 have | `config\authconfig.txt`, `NAME_CLASH ss14` or `fs13` | restart window 1 |
 | admins | `config\admins.txt` | restart window 2 |
+| bans | in game, or `scripts\opendream\auth-admin.bat bans list` / `unban` / `add-ip` (ACCOUNTS.md, "Bans") | ban file: restart window 2 |
 | the game's database | `config\dbconfig.txt`; `SQL_ENABLED` in `config\config.txt` turns it on or off | restart window 2 |
 | the game server's port | `scripts\opendream\run-opendream.bat -AuthServer own -Port <n>` | rebuild the downloads with that port |
 | the Discord status bot | `config\discord_status_bot.json` (from `config\example\`) | restart window 2 |

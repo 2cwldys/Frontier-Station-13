@@ -91,6 +91,8 @@ $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $OutDir) { $OutDir = Join-Path $RepoRoot 'dist' }
 
 . (Join-Path $PSScriptRoot 'opendream-env.ps1')
+# One heavy job at a time, four threads, idle priority (Invoke-HeavyJob, opendream-env.ps1).
+$heavy = Invoke-HeavyJob $PSCommandPath $PSBoundParameters 'make-client-package'; if ($null -ne $heavy) { exit $heavy }
 
 function Copy-Tree([string]$From, [string]$To) {
     & robocopy $From $To /E /NFL /NDL /NJH /NJS /NP | Out-Null

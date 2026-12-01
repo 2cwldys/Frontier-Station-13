@@ -27,6 +27,9 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'opendream-env.ps1')
+# One heavy job at a time, four threads, idle priority (Invoke-HeavyJob, opendream-env.ps1).
+$heavy = Invoke-HeavyJob $PSCommandPath $PSBoundParameters 'dual-compile'; if ($null -ne $heavy) { exit $heavy }
 $byondResult = 'skipped'
 $odResult = 'skipped'
 

@@ -56,6 +56,8 @@ $LogFile  = Join-Path $PSScriptRoot 'build-opendream.log'
 
 # dotnet: the pinned SDK, installed or downloaded into .dotnet\ (scripts\opendream\opendream-env.ps1).
 . (Join-Path $PSScriptRoot 'opendream-env.ps1')
+# One heavy job at a time, four threads, idle priority (Invoke-HeavyJob, opendream-env.ps1).
+$heavy = Invoke-HeavyJob $PSCommandPath $PSBoundParameters 'build-opendream'; if ($null -ne $heavy) { exit $heavy }
 function Find-Dotnet {
     try { return (Get-OpenDreamDotnet) } catch { Write-Host "ERROR: $($_.Exception.Message)"; return $null }
 }
