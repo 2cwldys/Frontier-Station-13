@@ -180,9 +180,18 @@ SUBSYSTEM_DEF(discord)
  * * channel_group - The name of the channel group which to target.
  * * message - The message to send.
  */
+/// TRUE when this server runs on a copy of the database (FS13_DB_DATABASE, set by the OpenDream test scripts and the
+/// persistence round trip on either engine): a test server posts nothing to the live Discord, as the status bot
+/// already does not start there (_discordBotOnDatabaseCopy()).
+/proc/discord_disabled_on_database_copy()
+	return !!world.GetConfig("env", "FS13_DB_DATABASE")
+
 /datum/controller/subsystem/discord/proc/send_message(var/channel_group, var/message)
 	SHOULD_NOT_SLEEP(TRUE)
 	log_subsystem_discord("SendMessage - Attempted")
+	if (discord_disabled_on_database_copy())
+		log_subsystem_discord("SendMessage - Skipped - database copy")
+		return
 	if (!active)
 		log_subsystem_discord("SendMessage - Failed - Bot not Active")
 		return
@@ -370,7 +379,7 @@ SUBSYSTEM_DEF(discord)
 	else
 		escape_text = "transferred"
 
-	if (!webhooks.len)
+	if (!webhooks.len || discord_disabled_on_database_copy())
 		return
 	var/OutData = list()
 	switch (tag)
