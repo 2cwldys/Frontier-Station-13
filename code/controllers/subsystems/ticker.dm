@@ -66,6 +66,7 @@ SUBSYSTEM_DEF(ticker)
 		'sound/music/lobby/emperor_battle_for_dune.ogg',
 		'sound/music/lobby/fable_ii_bowerlake.ogg',
 		'sound/music/lobby/firefly_reavers_drum_extended.ogg',
+		'sound/music/lobby/gas_microscopic.ogg',
 	)
 
 	var/lobby_ready = FALSE

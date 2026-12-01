@@ -31,4 +31,5 @@ GLOBAL_LIST_INIT(lobby_track_durations, list(
 	'sound/music/lobby/system_shock_executive_cover.ogg' = 4260,
 	'sound/music/lobby/zone_of_the_enders_2_zakat_extended.ogg' = 7024,
 	'sound/music/lobby/sysdoom_shock_medical.ogg' = 3111,
+	'sound/music/lobby/gas_microscopic.ogg' = 5898,
 ))
