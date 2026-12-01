@@ -20,10 +20,10 @@ game; "fixed" means built but not yet confirmed in game.
 | 10 | Legacy ban file unreadable | OpenDream cannot read BYOND savefiles | game `NewBan.dm`: `data/banlist_opendream.sav` | fixed |
 | 11 | Drydock crew lists not loaded at boot | lookup by number, not text (BYOND too) | game `persistence_shuttles.dm` | fixed |
 | 12 | Server pinned to four cores after the boot | `opendream-start-all` affinity carried into play | `scripts/opendream/opendream-start-all` | fixed |
-| 13 | Film grain, CRT lines not shown | render pipeline (planes, filters, blend modes) | engine rendering | under audit |
-| 14 | Blue tint in a cryopod missing | render pipeline / client colour | engine rendering | under audit |
-| 15 | Field-of-view cone weaker | render pipeline | engine rendering | under audit |
-| 16 | Inventory icons missing after a persistence restore, overlapping in slots | appearance / screen object rendering | engine rendering | under audit |
+| 13 | Film grain, CRT lines, blur/flash/noise overlays not shown | anchored `A to B` screen ranges drew one tile; a transform's translation was scaled | engine `DreamViewOverlay.cs` | fixed (strength: see 24) |
+| 14 | Blue tint in a cryopod missing | `client.color` and `animate(client)` did not exist | engine `DreamObjectClient.cs`, `AtomManager.cs`, `MsgClientColor`, `DreamInterfaceManager.cs`, `DreamViewOverlay.cs` | fixed |
+| 15 | Field-of-view cone weaker, slower over time | override images left overlays (clothes, hair, held items) visible; deleted images never left `client.images` | engine `DreamViewOverlay.cs`, `DreamObjectImage.cs` | fixed (darkness strength: see 24) |
+| 16 | Inventory icons piled up or missing after a restore | `screen_loc = null` still drew; `client.screen` allowed duplicates; `CENTER` whole tiles on even views | engine `DreamObjectMovable.cs`, `DreamList.cs`, `ScreenLocation.cs` | fixed; needs a test of the exact restore case |
 | 17 | Maptext stylesheet, outlines, fonts | map `style` ignored, no outline, one font | engine `MapTextRenderer.cs`, `Tags/TagHtmlStyle.cs`, `ControlMap.cs` | fixed: map stylesheet by class, `-dm-text-outline`; open: custom font files (`font-family`), `text-shadow` |
 | 18 | Flavour-text examine and timer display | maptext or browser output | to trace | open |
 | 19 | Tick lag ("Cannot keep up"), slow boot | profile of a boot: list searches were two thirds of DM time (`DreamList.Remove`) | engine `DreamList.cs`, `DreamValue.cs` | first fix built; profile again after the next boot |
@@ -31,3 +31,9 @@ game; "fixed" means built but not yet confirmed in game.
 | 21 | BYOND `.sav` files (pai.sav, banlist.bdb) | OpenDream reads its own format only | converter or SQL | open |
 | 22 | `TOP`/`LEFT`/`RIGHT`/`BOTTOM` anchors on a cropped map | anchors use the full view, not the visible part | engine `ScreenLocation.cs` | open |
 | 23 | `winget` of `default.*` (client log error) | tgui asks for a `default` macro set; this skin has none, so BYOND finds nothing either | none | not a difference |
+| 24 | Translucent overlays weaker or darker than BYOND (grain, cone, CRT, glass, HUD) | blending in linear light (sRGB targets) where BYOND blends in gamma space; alpha applied again at each relay | engine render targets and blend shaders | open: measure with a BYOND screenshot first |
+| 25 | Plane-master alpha ignored (lighting_alpha, roof fading), colour applied twice | plane pass never applied alpha, re-applied the colour matrix | engine `DreamPlane.cs` | fixed |
+| 26 | HUD one frame late; light masks a frame behind | planes rendered strictly by number, relays read last frame | engine `DreamViewOverlay.cs` (render-source order) | fixed |
+| 27 | Filters rays, ripple, bloom, wave, layer, motion/radial/angular blur draw nothing; `animate()` on filters | not implemented | engine shaders, `AtomManager.cs` | open |
+| 28 | Alpha mask uses colour x alpha, ignores x/y; drop shadow offset and negative size | shader differences | engine `alpha.swsl`, `drop_shadow.swsl` | open: confirm against BYOND |
+| 29 | `PIXEL_SCALE`, `KEEP_TOGETHER` buffer (256 px), `BLEND_INSET_OVERLAY`, `BLEND_ADD` on transparent targets | partial | engine | open |
