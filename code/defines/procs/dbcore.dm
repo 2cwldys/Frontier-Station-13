@@ -32,25 +32,132 @@
 // TODO: Investigate more recent type additions and see if I can handle them. - Nadrew
 
 #ifdef OPENDREAM
-// BYOND's built-in MySQL client (the _dm_db_* procs) does not exist in
-// OpenDream. The legacy /DBConnection below is only still around for the
-// handful of callers that go through GLOB.dbcon/establish_db_connection(),
-// every one of which already treats a failed connection as "no database"
-// -- so under OpenDream each call simply reports failure instead of
-// compiling against a proc the runtime cannot provide. All live
-// persistence goes through SSdbcore/SScentraldb on rust_g's sql_* calls.
-#define _dm_db_new_con(args...) (null)
-#define _dm_db_connect(args...) (FALSE)
-#define _dm_db_close(args...) (null)
-#define _dm_db_is_connected(args...) (FALSE)
-#define _dm_db_quote(args...) (null)
-#define _dm_db_error_msg(args...) ("OpenDream: BYOND's native MySQL client is not available")
-#define _dm_db_new_query(args...) (null)
-#define _dm_db_execute(args...) (FALSE)
-#define _dm_db_next_row(args...) (null)
-#define _dm_db_rows_affected(args...) (0)
-#define _dm_db_row_count(args...) (0)
-#define _dm_db_columns(args...) (null)
+// BYOND's built-in MySQL client (the _dm_db_* procs) does not exist in OpenDream. The legacy /DBConnection and
+// /DBQuery below (GLOB.dbcon: bans, SQL preferences, whitelists, loadouts, polls, notes, the world API and more)
+// get the same behaviour from rust_g's SQL calls, the library SSdbcore already uses. A query arrives fully built
+// (DBQuery quotes its arguments with Quote() in DM), runs blocking, and its rows come back with every value as text,
+// as BYOND's client returns them.
+/datum/od_db_handle
+	/// A connection's rust_g pool handle.
+	var/pool
+	var/last_error
+	/// A query's result rows, and the next one NextRow() returns.
+	var/list/rows
+	var/row_index = 0
+	var/affected = 0
+
+#define _dm_db_new_con(args...) (new /datum/od_db_handle)
+#define _dm_db_new_query(args...) (new /datum/od_db_handle)
+#define _dm_db_connect(con, dbi, user, pass, cursor, extra) _od_db_connect(con, dbi, user, pass)
+#define _dm_db_close(handle) _od_db_close(handle)
+#define _dm_db_is_connected(con) _od_db_is_connected(con)
+#define _dm_db_quote(con, str) _od_db_quote(str)
+#define _dm_db_error_msg(handle) _od_db_error(handle)
+#define _dm_db_execute(query, sql, con, cursor, extra) _od_db_execute(query, sql, con)
+#define _dm_db_next_row(query, item, conversions) _od_db_next_row(query, item)
+#define _dm_db_rows_affected(query) _od_db_affected(query)
+#define _dm_db_row_count(query) _od_db_row_count(query)
+#define _dm_db_columns(query, column_type) (list())
+
+/// dbi is "dbi:mysql:<database>:<server>:<port>", as /DBConnection builds it.
+/proc/_od_db_connect(datum/od_db_handle/con, dbi, user, pass)
+	if(!istype(con))
+		return FALSE
+	var/list/parts = splittext("[dbi]", ":")
+	if(length(parts) < 5)
+		con.last_error = "Malformed DBI: [dbi]"
+		return FALSE
+	var/list/result = json_decode(rustg_sql_connect_pool(json_encode(list(
+		"host" = parts[4],
+		"port" = text2num(parts[5]),
+		"user" = user,
+		"pass" = pass,
+		"db_name" = parts[3],
+		"read_timeout" = 10,
+		"write_timeout" = 10,
+		"min_threads" = 1,
+		"max_threads" = 5,
+	))))
+	if(result["status"] == "ok")
+		con.pool = result["handle"]
+		con.last_error = null
+		return TRUE
+	con.pool = null
+	con.last_error = result["data"] || "Database connection failed"
+	return FALSE
+
+/// Closes a connection's pool, or forgets a query's result.
+/proc/_od_db_close(datum/od_db_handle/handle)
+	if(!istype(handle))
+		return
+	if(handle.pool)
+		rustg_sql_disconnect_pool(handle.pool)
+		handle.pool = null
+	handle.rows = null
+	handle.row_index = 0
+	handle.affected = 0
+
+/proc/_od_db_is_connected(datum/od_db_handle/con)
+	if(!istype(con) || !con.pool)
+		return FALSE
+	var/list/result = json_decode(rustg_sql_connected(con.pool))
+	return result["status"] == "online"
+
+/// A MySQL string literal, quotes included, as BYOND's client returns it.
+/proc/_od_db_quote(str)
+	str = "[str]"
+	str = replacetextEx(str, "\\", "\\\\")
+	str = replacetextEx(str, "'", "\\'")
+	str = replacetextEx(str, "\"", "\\\"")
+	str = replacetextEx(str, "\n", "\\n")
+	str = replacetextEx(str, ascii2text(13), "\\r")
+	str = replacetextEx(str, ascii2text(0), "\\0")
+	str = replacetextEx(str, ascii2text(26), "\\Z")
+	return "'[str]'"
+
+/proc/_od_db_error(datum/od_db_handle/handle)
+	return istype(handle) ? handle.last_error : null
+
+/proc/_od_db_execute(datum/od_db_handle/query, sql, datum/od_db_handle/con)
+	if(!istype(query))
+		return FALSE
+	query.rows = null
+	query.row_index = 0
+	query.affected = 0
+	query.last_error = null
+	if(!istype(con) || !con.pool)
+		query.last_error = "Not connected to the database"
+		return FALSE
+	var/list/result = json_decode(rustg_sql_query_blocking(con.pool, sql, "\[]"))
+	switch(result["status"])
+		if("ok")
+			query.rows = result["rows"] || list()
+			query.affected = result["affected"] || 0
+			return TRUE
+		if("offline")
+			// The message DBQuery/Execute() recognises to reconnect.
+			query.last_error = "MySQL server has gone away"
+		else
+			query.last_error = result["data"] || "Query failed"
+	return FALSE
+
+/// Fills item with the next row's values as text (NULL as null); FALSE after the last row.
+/proc/_od_db_next_row(datum/od_db_handle/query, list/item)
+	if(!istype(query) || !query.rows || query.row_index >= length(query.rows))
+		return FALSE
+	query.row_index++
+	var/list/row = query.rows[query.row_index]
+	item.len = length(row)
+	for(var/i in 1 to length(row))
+		var/value = row[i]
+		item[i] = isnum(value) ? num2text(value, 15) : value
+	return TRUE
+
+/proc/_od_db_affected(datum/od_db_handle/query)
+	return istype(query) ? query.affected : 0
+
+/proc/_od_db_row_count(datum/od_db_handle/query)
+	return (istype(query) && query.rows) ? length(query.rows) : 0
 #endif
 
 /DBConnection
