@@ -45,6 +45,7 @@ param(
     [string]$AuthServer = '',
     [switch]$NoLocalBypass,
     [string]$Database = '',
+    [switch]$DiscordBot,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$ServerArgs
 )
@@ -145,8 +146,14 @@ if ($ServerArgs) { $dotnetArgs += $ServerArgs }
 # The game cannot start programs on OpenDream, so the Discord status bot is started here and
 # stopped when the server exits; discord-bot.ps1 says why when it starts none.
 $discordBot = Join-Path $PSScriptRoot 'discord-bot.ps1'
-& $discordBot -Action Start
-$discordBotStarted = ($LASTEXITCODE -eq 0)
+$discordBotStarted = $false
+if ($Database -and -not $DiscordBot) {
+    # A test server on a database copy must not report itself through the live server's Discord bot.
+    Write-Host "Discord status bot: not started -- this server runs on a database copy ($Database). Add -DiscordBot to start it anyway."
+} else {
+    & $discordBot -Action Start
+    $discordBotStarted = ($LASTEXITCODE -eq 0)
+}
 
 Write-Host ">>> cd $engineRoot"
 Write-Host ">>> $dotnet $($dotnetArgs -join ' ')"

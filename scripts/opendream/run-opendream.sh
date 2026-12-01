@@ -20,6 +20,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 . "$SCRIPT_DIR/opendream-env.sh"
 
 PORT=0
+DISCORD_BOT=0
 AUTH_SERVER=''
 NO_LOCAL_BYPASS=0
 EXTRA=()
@@ -29,6 +30,7 @@ while [ $# -gt 0 ]; do
         --auth-server) AUTH_SERVER="${2:-}"; shift 2 ;;
         --no-local-bypass) NO_LOCAL_BYPASS=1; shift ;;
         --database) export FS13_DB_DATABASE="${2:-}"; shift 2 ;;
+        --discord-bot) DISCORD_BOT=1; shift ;;
         *) EXTRA+=("$1"); shift ;;
     esac
 done
@@ -92,7 +94,10 @@ BOT_PIDFILE="$REPO_ROOT/data/discord_status_bot.pid"
 BOT_LOCKFILE="$REPO_ROOT/data/discord_status_bot.lock"
 BOT_PID=""
 PYTHON="$(od_python)"
-if [ ! -f "$REPO_ROOT/config/discord_status_bot.json" ]; then
+if [ -n "${FS13_DB_DATABASE:-}" ] && [ "$DISCORD_BOT" -eq 0 ]; then
+    # A test server on a database copy must not report itself through the live server's Discord bot.
+    echo "Discord status bot: not started -- this server runs on a database copy ($FS13_DB_DATABASE). Add --discord-bot to start it anyway."
+elif [ ! -f "$REPO_ROOT/config/discord_status_bot.json" ]; then
     echo "Discord status bot: no config/discord_status_bot.json -- not starting."
 elif ! grep -Eq '^[[:space:]]*#define[[:space:]]+DISCORD_STATUS_BOT_AUTOSTART([[:space:]]|$)' "$REPO_ROOT/code/_compile_options.dm" 2>/dev/null; then
     echo "Discord status bot: DISCORD_STATUS_BOT_AUTOSTART is not defined in code/_compile_options.dm -- not starting."

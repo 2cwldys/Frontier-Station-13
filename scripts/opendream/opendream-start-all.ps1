@@ -27,6 +27,9 @@
 .PARAMETER LiveDatabase
     Use the live database (config\dbconfig.txt) instead of the copy.
 
+.PARAMETER DiscordBot
+    Start the Discord status bot even on the database copy (on the live database it always starts).
+
 .EXAMPLE
     .\opendream-start-all.ps1
 #>
@@ -34,7 +37,8 @@ param(
     [switch]$Minimized,
     [int]$Port = 0,
     [string]$Database = 'aurora_persist_od',
-    [switch]$LiveDatabase
+    [switch]$LiveDatabase,
+    [switch]$DiscordBot
 )
 
 $ErrorActionPreference = 'Continue'
@@ -116,7 +120,7 @@ if ($status -or $procs.Server.Count -gt 0) {
             }
         }
         Write-Host '>>> Game server: starting in its own window (the Discord status bot starts with it)'
-        $serverArgs = "-AuthServer own$(if ($Port -gt 0) { " -Port $Port" })$(if (-not $LiveDatabase -and $Database) { " -Database $Database" })"
+        $serverArgs = "-AuthServer own$(if ($Port -gt 0) { " -Port $Port" })$(if (-not $LiveDatabase -and $Database) { " -Database $Database" })$(if ($DiscordBot) { ' -DiscordBot' })"
         Write-Host "    Database: $(if (-not $LiveDatabase -and $Database) { "$Database (the copy; the live database is untouched)" } else { 'the live one, config\dbconfig.txt' })"
         $window = Start-Process powershell.exe -PassThru -WindowStyle $windowStyle -WorkingDirectory $repo -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',

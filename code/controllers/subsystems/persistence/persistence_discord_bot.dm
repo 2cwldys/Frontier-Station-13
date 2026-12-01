@@ -35,6 +35,11 @@
 	var/current_security = world.TgsSecurityLevel()
 	return isnull(current_security) || current_security == TGS_SECURITY_TRUSTED
 
+/// TRUE for a test server running on a copy of the database (FS13_DB_DATABASE, see GetDBConfig() in
+/// dbcore.dm): it must not start or stop the live server's Discord status bot.
+/datum/controller/subsystem/persistence/proc/_discordBotOnDatabaseCopy()
+	return !!world.GetConfig("env", "FS13_DB_DATABASE")
+
 /// Shared command builder for the two wrappers. Backslashes on Windows for the
 /// same reason run_database_backup() uses them -- cmd.exe reads a leading
 /// "scripts/..." as a command plus switches rather than a path -- and wrapped
@@ -75,6 +80,9 @@
 	if(!_discordBotSecurityOK())
 		log_subsystem_persistence_warning("Discord bot: not starting -- server security level is Safe/Ultrasafe, which blocks the shell-out. Set it to Trusted to enable.")
 		return FALSE
+	if(_discordBotOnDatabaseCopy())
+		log_subsystem_persistence_info("Discord bot: not starting -- this server runs on a database copy (FS13_DB_DATABASE).")
+		return FALSE
 
 	var/list/result = world.shelleo(_discordBotCommand("discord_bot_start"))
 	var/errorcode = result[1]
@@ -100,6 +108,8 @@
 	if(!GLOB.world_shutdown_is_hard)
 		return FALSE
 	if(!_discordBotSecurityOK())
+		return FALSE
+	if(_discordBotOnDatabaseCopy())
 		return FALSE
 
 	var/list/result = world.shelleo(_discordBotCommand("discord_bot_stop"))
