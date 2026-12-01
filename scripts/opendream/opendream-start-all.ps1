@@ -131,8 +131,16 @@ if ($status -or $procs.Server.Count -gt 0) {
         while (-not $window.HasExited -and ((Get-Date) - $started).TotalMinutes -lt 45) {
             Start-Sleep -Seconds 15
             $status = Get-FS13ServerStatus
-            if ($status -and $status.persistence_ready) { $ready = $true; break }
-            $phase = if ($status) { 'world loaded, persistence still loading' } else { 'starting' }
+            if ($status -and $status.persistence_ready) {
+                # READY only once the server also answers the launcher's status request (opendream-connect asks
+                # http://127.0.0.1:<port>/info); right after loading it can be too busy to.
+                $gamePort = if ($Port) { $Port } else { 1212 }
+                try {
+                    Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:$gamePort/info" | Out-Null
+                    $ready = $true; break
+                } catch { }
+            }
+            $phase = if ($status -and $status.persistence_ready) { 'loaded, still busy (not answering the launcher yet)' } elseif ($status) { 'world loaded, persistence still loading' } else { 'starting' }
             Write-Host ("    {0:mm\:ss}  {1}" -f ((Get-Date) - $started), $phase)
         }
         if ($ready) {

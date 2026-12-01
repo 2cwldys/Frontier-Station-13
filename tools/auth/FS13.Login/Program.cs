@@ -148,7 +148,20 @@ if (login is null) {
 string? serverPublicKey = null;
 string? serverClientVersion = null;
 try {
-    var info = await http.GetFromJsonAsync<JsonNode>($"http://{server}/info");
+    // A server that has just finished booting can be busy for a minute or two and answer late: keep asking for up to
+    // three minutes before giving up on it.
+    JsonNode? info = null;
+    var askUntil = DateTime.UtcNow.AddMinutes(3);
+    for (var attempt = 1; ; attempt++) {
+        try {
+            info = await http.GetFromJsonAsync<JsonNode>($"http://{server}/info");
+            break;
+        } catch (Exception) when (DateTime.UtcNow < askUntil) {
+            if (attempt == 1)
+                Console.WriteLine($"The game server at {server} is not answering yet (busy, or still starting); trying again for up to 3 minutes...");
+            await Task.Delay(TimeSpan.FromSeconds(5));
+        }
+    }
     var auth = info?["auth"];
     serverPublicKey = auth?["public_key"]?.GetValue<string>();
     var mode = auth?["mode"]?.GetValue<string>();
