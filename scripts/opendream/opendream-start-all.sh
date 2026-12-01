@@ -15,10 +15,14 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 . "$SCRIPT_DIR/opendream-env.sh"
 
 PORT=0
+# The database the game server loads and saves: the copy opendream-db-copy.sh makes, unless --live-database.
+DATABASE="aurora_persist_od"
 while [ $# -gt 0 ]; do
     case "$1" in
         --port) PORT="${2:-0}"; shift 2 ;;
-        *) echo "unknown option $1 (only --port N)"; exit 2 ;;
+        --database) DATABASE="${2:-}"; shift 2 ;;
+        --live-database) DATABASE=""; shift ;;
+        *) echo "unknown option $1 (--port N, --database NAME, --live-database)"; exit 2 ;;
     esac
 done
 LOGS="$REPO_ROOT/data/logs"
@@ -77,6 +81,12 @@ else
     echo ">>> Game server: starting, log data/logs/opendream-server.log (the Discord status bot starts with it)"
     SERVER_ARGS=(--auth-server own)
     [ "$PORT" -gt 0 ] 2>/dev/null && SERVER_ARGS+=(--port "$PORT")
+    if [ -n "$DATABASE" ]; then
+        SERVER_ARGS+=(--database "$DATABASE")
+        echo "    Database: $DATABASE (the copy; the live database is untouched)"
+    else
+        echo "    Database: the live one, config/dbconfig.txt"
+    fi
     # shellcheck disable=SC2046
     setsid nohup $(od_four_cores) bash "$SCRIPT_DIR/run-opendream.sh" "${SERVER_ARGS[@]}" >> "$LOGS/opendream-server.log" 2>&1 < /dev/null &
     SERVER_PID=$!

@@ -19,12 +19,22 @@
 .PARAMETER Port
     The game server's port (run-opendream.ps1 -Port). Default 1212.
 
+.PARAMETER Database
+    The database the game server loads and saves. Default aurora_persist_od: the copy of the live database
+    that opendream-db-copy makes, so a test on OpenDream never writes to the live one. The BYOND server keeps
+    config\dbconfig.txt's database either way.
+
+.PARAMETER LiveDatabase
+    Use the live database (config\dbconfig.txt) instead of the copy.
+
 .EXAMPLE
     .\opendream-start-all.ps1
 #>
 param(
     [switch]$Minimized,
-    [int]$Port = 0
+    [int]$Port = 0,
+    [string]$Database = 'aurora_persist_od',
+    [switch]$LiveDatabase
 )
 
 $ErrorActionPreference = 'Continue'
@@ -106,7 +116,8 @@ if ($status -or $procs.Server.Count -gt 0) {
             }
         }
         Write-Host '>>> Game server: starting in its own window (the Discord status bot starts with it)'
-        $serverArgs = "-AuthServer own$(if ($Port -gt 0) { " -Port $Port" })"
+        $serverArgs = "-AuthServer own$(if ($Port -gt 0) { " -Port $Port" })$(if (-not $LiveDatabase -and $Database) { " -Database $Database" })"
+        Write-Host "    Database: $(if (-not $LiveDatabase -and $Database) { "$Database (the copy; the live database is untouched)" } else { 'the live one, config\dbconfig.txt' })"
         $window = Start-Process powershell.exe -PassThru -WindowStyle $windowStyle -WorkingDirectory $repo -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
             "`$Host.UI.RawUI.WindowTitle = 'FS13 game server'; & '$(Join-Path $PSScriptRoot 'run-opendream.ps1')' $serverArgs; if (`$LASTEXITCODE) { Read-Host 'The game server stopped with an error (see above). Press Enter to close' }")

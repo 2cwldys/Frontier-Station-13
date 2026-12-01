@@ -44,6 +44,7 @@ param(
     [int]$Port = 0,
     [string]$AuthServer = '',
     [switch]$NoLocalBypass,
+    [string]$Database = '',
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$ServerArgs
 )
@@ -99,6 +100,11 @@ if ($sqlOn) {
         foreach ($line in Get-Content $dbConfig) { if ($line -match '^\s*(ADDRESS|PORT|DATABASE)\s+(\S+)') { $db[$Matches[1]] = $Matches[2] } }
     }
     Write-Host ''
+    if ($Database) {
+        # The game reads FS13_DB_DATABASE on OpenDream only (GetDBConfig in dbcore.dm): a copy of the database.
+        $env:FS13_DB_DATABASE = $Database
+        $db.DATABASE = "$Database (instead of $($db.DATABASE))"
+    }
     Write-Host "WARNING: this server will load and save the database $($db.DATABASE) on $($db.ADDRESS):$($db.PORT) (config\dbconfig.txt)." -ForegroundColor Yellow
     Write-Host '         If a live BYOND server uses that database, press Ctrl+C now: two servers would overwrite each other.' -ForegroundColor Yellow
     Write-Host '         For a test, comment out SQL_ENABLED in config\config.txt or point config\dbconfig.txt at a test schema.' -ForegroundColor Yellow

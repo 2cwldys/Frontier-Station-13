@@ -28,6 +28,7 @@ while [ $# -gt 0 ]; do
         --port) PORT="${2:-0}"; shift 2 ;;
         --auth-server) AUTH_SERVER="${2:-}"; shift 2 ;;
         --no-local-bypass) NO_LOCAL_BYPASS=1; shift ;;
+        --database) export FS13_DB_DATABASE="${2:-}"; shift 2 ;;
         *) EXTRA+=("$1"); shift ;;
     esac
 done
@@ -55,7 +56,10 @@ fi
 if grep -Eq '^[[:space:]]*SQL_ENABLED([[:space:]]|$)' "$REPO_ROOT/config/config.txt" 2>/dev/null; then
     db_value() { sed -n "s/^[[:space:]]*$1[[:space:]][[:space:]]*\([^[:space:]]*\).*/\1/p" "$REPO_ROOT/config/dbconfig.txt" 2>/dev/null | tail -n 1; }
     echo
-    echo "WARNING: this server will load and save the database $(db_value DATABASE) on $(db_value ADDRESS):$(db_value PORT) (config/dbconfig.txt)."
+    DB_NAME="$(db_value DATABASE)"
+    # The game reads FS13_DB_DATABASE on OpenDream only (GetDBConfig in dbcore.dm): a copy of the database.
+    [ -n "${FS13_DB_DATABASE:-}" ] && DB_NAME="$FS13_DB_DATABASE (instead of $DB_NAME)"
+    echo "WARNING: this server will load and save the database $DB_NAME on $(db_value ADDRESS):$(db_value PORT) (config/dbconfig.txt)."
     echo "         If a live BYOND server uses that database, press Ctrl+C now: two servers would overwrite each other."
     echo "         For a test, comment out SQL_ENABLED in config/config.txt or point config/dbconfig.txt at a test schema."
     echo "         Starting in 10 seconds..."
