@@ -1,0 +1,32 @@
+librust_g64.so -- 64-bit rust_g for the OpenDream server on Linux (rust_g64.dll is the Windows one).
+Source: https://github.com/Aurorastation/rust-g tag v3.1.0+a1 (default features), built with
+  cargo build --release --locked --features allow_non_32bit   (target x86_64-unknown-linux-gnu, rustc 1.100.1 (20ddd0171 2026-11-25),
+  Ubuntu 24.04 under WSL), then strip --strip-debug.
+Needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9 and later); its GLIBC_2.39 need is weak.
+With the same change applied first as rust_g64.dll (the fork has no 64-bit escape hatch; this is upstream rust-g's):
+
+diff --git a/Cargo.toml b/Cargo.toml
+index f87be54..ca3c61a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -66,6 +66,8 @@ dmi = { version = "0.3.5", optional = true }
+ fast_poisson = { version = "0.5.2", optional = true }
+ 
+ [features]
++# 64-bit builds (OpenDream): same escape hatch upstream rust-g has.
++allow_non_32bit = []
+ default = [
+     "acreplace",
+ # Aurora special snowflake noise gen
+diff --git a/src/lib.rs b/src/lib.rs
+index f1234ac..beef8bb 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -51,5 +51,5 @@ pub mod url;
+ #[cfg(feature = "worleynoise")]
+ pub mod worleynoise;
+ 
+-#[cfg(not(target_pointer_width = "32"))]
+-compile_error!("rust-g must be compiled for a 32-bit target");
++#[cfg(all(not(target_pointer_width = "32"), not(feature = "allow_non_32bit")))]
++compile_error!("rust-g must be compiled for a 32-bit target unless you enable the `allow_non_32bit` feature");

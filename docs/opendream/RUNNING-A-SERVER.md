@@ -221,14 +221,16 @@ for running it on a different computer, such as a rented host:
 scripts\opendream\export-opendream.bat
 ```
 
-builds `dist\fs13-server-win-x64\`: the engine's server, the game
-(`aurorastation.json` and every file it loads), `start-server.bat` and
-`start-server.sh`, and a README. Copy the folder to the host, fill in
-`game\config\dbconfig.txt` (the package carries only the example), review
-`game\config\config.txt`, and put the auth service's address on the
-`AUTH_SERVER` line of `start-server.bat`. The host needs the .NET runtime
-named in the README. This export has not been run end to end yet; try it on a
-test host first.
+builds `dist\fs13-server-win-x64\` and `dist\fs13-server-linux-x64\`
+(`-Platform win-x64` or `linux-x64` for one). Each holds the engine's server,
+the game (`aurorastation.json` and every file it loads), the account service,
+the .NET runtime both run on (nothing to install on the host), and
+`start-auth`, `start-server` and `auth-admin` scripts with a README.
+`-NoCompile` packages the last compile instead of compiling first. Copy the
+folder to the host, fill in `game\config\dbconfig.txt` (the package carries
+only the example), review `game\config\config.txt`, and set `PUBLIC_URL` in
+`game\config\authconfig.txt`. This export has not been run end to end yet; try
+it on a test host first.
 
 ## When something goes wrong
 
