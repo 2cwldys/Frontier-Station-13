@@ -63,7 +63,14 @@ var/savefile/Banlist
 
 /proc/LoadBans()
 
+#ifdef OPENDREAM
+	// OpenDream cannot read a BYOND savefile and writes its own format (JSON), so its bans live in a
+	// file of their own and a BYOND server in the same folder keeps data/banlist.bdb. From the console:
+	// scripts/opendream/auth-admin bans list / unban / add-ip (tools/auth/FS13.Auth/Bans.cs).
+	Banlist = new("data/banlist_opendream.sav")
+#else
 	Banlist = new("data/banlist.bdb")
+#endif
 	log_admin("Loading Banlist")
 
 	if (!length(Banlist.dir)) log_admin("Banlist is empty.")

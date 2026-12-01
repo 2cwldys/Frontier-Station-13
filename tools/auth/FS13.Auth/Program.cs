@@ -751,7 +751,7 @@ static class Cli {
     /// <summary>True when this token is the value of a --flag that takes one.</summary>
     public static bool IsValueOf(string[] args, string token) {
         var i = Array.IndexOf(args, token);
-        return i > 0 && args[i - 1] is "--config" or "--password" or "--email";
+        return i > 0 && args[i - 1] is "--config" or "--password" or "--email" or "--reason" or "--minutes";
     }
 }
 
@@ -807,6 +807,8 @@ static class Admin {
             }
             case "import-players":
                 return ImportPlayers(store, cfg, dryRun: args.Contains("--dry-run"));
+            case "bans":
+                return Bans.Run(positional, args, cfg);
             default:
                 return Usage();
         }
@@ -871,6 +873,7 @@ static class Admin {
         Console.Error.WriteLine("       FS13.Auth lock|unlock|show <username>");
         Console.Error.WriteLine("       FS13.Auth list");
         Console.Error.WriteLine("       FS13.Auth import-players [--dry-run]     one account per ckey in the game's ss13_player table");
+        Console.Error.WriteLine("       FS13.Auth bans list | unban <ban id|name|ip> | add-ip <ip> --reason <text> [--minutes <n>]");
         return 2;
     }
 }

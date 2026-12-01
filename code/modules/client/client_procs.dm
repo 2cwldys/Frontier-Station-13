@@ -449,6 +449,18 @@ GLOBAL_VAR_INIT(log_player_connections, TRUE)
 	if(byond_version < MIN_CLIENT_VERSION)		//Out of date client.
 		return null
 
+#ifdef OPENDREAM
+	// BYOND calls world/IsBanned() before a client exists and refuses a banned one itself; OpenDream
+	// never calls it, so the check runs here: the same ckey, IP, computer ID, central and guest checks,
+	// connection log and admin notices. Sticky bans live in BYOND's own ban store (the ..() in
+	// IsBanned) and do not exist on OpenDream. client.computer_id on OpenDream is derived from the key.
+	var/list/ban = world.IsBanned(key, address, computer_id)
+	if(islist(ban))
+		alert(src, "You are banned from this server.[ban["desc"]]", "Banned", "OK")
+		del(src)
+		return
+#endif
+
 	if(!(GLOB.config.guests_allowed || GLOB.config.external_auth) && IsGuestKey(key))
 		alert(src,"This server doesn't allow guest accounts to play. Please go to http://www.byond.com/ and register for a key.","Guest","OK")
 		del(src)

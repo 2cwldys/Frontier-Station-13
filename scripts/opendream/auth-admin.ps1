@@ -17,6 +17,14 @@
       auth-admin.ps1 show <username>
       auth-admin.ps1 list
       auth-admin.ps1 import-players [-DryRun]
+      auth-admin.ps1 bans list
+      auth-admin.ps1 bans unban <ban id | name | ip> [-Reason <text>]
+      auth-admin.ps1 bans add-ip <ip> -Reason <text> [-Minutes <n>]
+          the game's bans, with or without the server running: in the store
+          BAN_LEGACY_SYSTEM in config\config.txt picks (on: the OpenDream ban
+          file data\banlist_opendream.sav -- restart a running server after a
+          change; off: ss13_ban in the game database, at once). -File or
+          -Database picks one regardless. No -Minutes: permanent.
           one account per ckey in the game's ss13_player table (read from the
           database in config\dbconfig.txt); the generated passwords go to
           data\auth\import-players-<time>.txt, never to the screen or git.
@@ -29,10 +37,16 @@
 #>
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('add', 'passwd', 'lock', 'unlock', 'show', 'list', 'import-players')]
+    [ValidateSet('add', 'passwd', 'lock', 'unlock', 'show', 'list', 'import-players', 'bans')]
     [string]$Command,
     [Parameter(Position = 1)]
     [string]$Username = '',
+    [Parameter(Position = 2)]
+    [string]$Target = '',
+    [string]$Reason = '',
+    [int]$Minutes = 0,
+    [switch]$File,
+    [switch]$Database,
     [string]$Password = '',
     [string]$Email = '',
     [string]$Config = '',
@@ -66,6 +80,11 @@ if ($Username) { $cliArgs += $Username }
 if ($Password) { $cliArgs += @('--password', $Password) }
 if ($Email)    { $cliArgs += @('--email', $Email) }
 if ($DryRun)   { $cliArgs += '--dry-run' }
+if ($Target)   { $cliArgs += $Target }
+if ($Reason)   { $cliArgs += @('--reason', $Reason) }
+if ($Minutes)  { $cliArgs += @('--minutes', "$Minutes") }
+if ($File)     { $cliArgs += '--file' }
+if ($Database) { $cliArgs += '--database' }
 $cliArgs += @('--config', $Config)
 
 & $dotnet $authDll @cliArgs

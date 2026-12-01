@@ -104,6 +104,39 @@ Notes:
 * `Robust.Client` started on its own, without FS13.Login, joins as
   `localhost@<name>`: another ckey, so no admin rights.
 
+## Bans
+
+Bans work on OpenDream as on BYOND: by account name (ckey), by IP address and by
+computer ID, so a banned player who makes a new account from the same address
+is refused too (and the new account is linked to the ban). On OpenDream the
+computer ID comes from the account name, so it adds nothing to a name ban; the
+IP is what catches new accounts. Sticky bans are BYOND's own and do not exist on
+OpenDream.
+
+Where bans are kept depends on `BAN_LEGACY_SYSTEM` in `config\config.txt`:
+
+| `BAN_LEGACY_SYSTEM` | Bans are in | A change takes effect |
+| --- | --- | --- |
+| on | a file: `data\banlist_opendream.sav` on OpenDream (BYOND keeps its own `data\banlist.bdb`) | when the server is restarted |
+| off | the game database, table `ss13_ban`, shared by every server on that database | at the next connection |
+
+Ban and unban in game as before (Ban verb, Unban Panel). Without the game, from
+this PC or the server host:
+
+```
+scripts\opendream\auth-admin.bat bans list
+scripts\opendream\auth-admin.bat bans unban 12
+scripts\opendream\auth-admin.bat bans unban 203.0.113.7
+scripts\opendream\auth-admin.bat bans add-ip 203.0.113.7 -Reason "griefing" -Minutes 1440
+```
+
+`unban` takes the number `bans list` shows (`#12`), an account name or an IP
+address. `add-ip` without `-Minutes` is permanent. With the ban file, a server
+that is running keeps its own copy: stop it first, or restart it after the
+change. `-File` or `-Database` picks a store regardless of `config.txt`.
+On Linux and in a server package: `./auth-admin.sh bans list`, with
+`--reason` and `--minutes`.
+
 ## Bringing your BYOND players over
 
 Their characters, money and ships are filed under their BYOND ckey. An account
