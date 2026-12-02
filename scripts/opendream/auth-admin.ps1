@@ -16,6 +16,15 @@
           a locked account cannot sign in or join; its tokens are dropped.
       auth-admin.ps1 show <username>
       auth-admin.ps1 list
+      auth-admin.ps1 backup [file]
+          every account, sign-in and name claim into one file, the same for
+          the SQLite and the MariaDB store (default
+          backups\accounts_<time>.json, which git ignores). scripts\db_backup
+          runs this with every database backup.
+      auth-admin.ps1 restore <file> -Yes
+          puts a backup file back, replacing what is in the store; the store
+          as it was is saved to backups first. Without -Yes it only says what
+          the file holds.
       auth-admin.ps1 import-players [-DryRun]
       auth-admin.ps1 bans list
       auth-admin.ps1 bans unban <ban id | name | ip> [-Reason <text>]
@@ -37,7 +46,7 @@
 #>
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('add', 'passwd', 'lock', 'unlock', 'show', 'list', 'import-players', 'bans')]
+    [ValidateSet('add', 'passwd', 'lock', 'unlock', 'show', 'list', 'import-players', 'bans', 'backup', 'restore')]
     [string]$Command,
     [Parameter(Position = 1)]
     [string]$Username = '',
@@ -50,7 +59,8 @@ param(
     [string]$Password = '',
     [string]$Email = '',
     [string]$Config = '',
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$Yes
 )
 
 $ErrorActionPreference = 'Continue'
@@ -80,6 +90,7 @@ if ($Username) { $cliArgs += $Username }
 if ($Password) { $cliArgs += @('--password', $Password) }
 if ($Email)    { $cliArgs += @('--email', $Email) }
 if ($DryRun)   { $cliArgs += '--dry-run' }
+if ($Yes)      { $cliArgs += '--yes' }
 if ($Target)   { $cliArgs += $Target }
 if ($Reason)   { $cliArgs += @('--reason', $Reason) }
 if ($Minutes)  { $cliArgs += @('--minutes', "$Minutes") }

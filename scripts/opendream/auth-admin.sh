@@ -4,6 +4,8 @@
 #   ./auth-admin.sh passwd <username> [--password <pw>]
 #   ./auth-admin.sh lock|unlock|show <username>
 #   ./auth-admin.sh list
+#   ./auth-admin.sh backup [file]          all accounts into one file (default backups/accounts_<time>.json)
+#   ./auth-admin.sh restore <file> --yes   put a backup file back; the store as it was is saved first
 # Arguments go straight to the service's command line; --config FILE picks
 # another authconfig.txt (default config/authconfig.txt).
 set -uo pipefail

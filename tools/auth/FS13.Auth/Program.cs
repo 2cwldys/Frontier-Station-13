@@ -25,6 +25,7 @@
 //
 // Run:    FS13.Auth serve [--config <path>]                     (scripts/opendream/auth-server.ps1 does this)
 // Admin:  FS13.Auth add|passwd|lock|unlock|list|show|import-players ...  (scripts/opendream/auth-admin.ps1)
+// Backup: FS13.Auth backup [file] | restore <file> --yes         (scripts/db_backup runs the first with every database backup)
 
 using System.Collections.Concurrent;
 using System.Data.Common;
@@ -637,6 +638,73 @@ sealed class AccountStore(AuthConfig cfg) {
         return command;
     }
 
+    /// <summary>The tables of the store, in the order a backup file lists them.</summary>
+    public static readonly string[] Tables = ["auth_accounts", "auth_sessions", "auth_ss14_claims"];
+
+    /// <summary>Every row of every table, read in one transaction so the copy is of one moment.</summary>
+    public Dictionary<string, List<Dictionary<string, object?>>> Export() {
+        using var c = Open();
+        using var transaction = c.BeginTransaction();
+        var tables = new Dictionary<string, List<Dictionary<string, object?>>>();
+        foreach (var table in Tables) {
+            var rows = new List<Dictionary<string, object?>>();
+            using var command = Command(c, $"SELECT * FROM {table}");
+            command.Transaction = transaction;
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) {
+                var row = new Dictionary<string, object?>(reader.FieldCount);
+                for (var i = 0; i < reader.FieldCount; i++)
+                    row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                rows.Add(row);
+            }
+
+            tables[table] = rows;
+        }
+
+        transaction.Commit();
+        return tables;
+    }
+
+    /// <summary>
+    /// Replaces every row of every table with the given ones, in one transaction: all of it or none. Only the
+    /// columns a table has are written, so a file from an older or newer version still loads.
+    /// </summary>
+    public void Import(Dictionary<string, List<Dictionary<string, object?>>> tables) {
+        using var c = Open();
+        using var transaction = c.BeginTransaction();
+        foreach (var table in Tables) {
+            var columns = new List<string>();
+            using (var probe = Command(c, $"SELECT * FROM {table} WHERE 1 = 0")) {
+                probe.Transaction = transaction;
+                using var reader = probe.ExecuteReader();
+                for (var i = 0; i < reader.FieldCount; i++)
+                    columns.Add(reader.GetName(i));
+            }
+
+            using (var clear = Command(c, $"DELETE FROM {table}")) {
+                clear.Transaction = transaction;
+                clear.ExecuteNonQuery();
+            }
+
+            if (!tables.TryGetValue(table, out var rows))
+                continue;
+
+            foreach (var row in rows) {
+                var named = row.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+                var used = columns.Where(named.ContainsKey).ToArray();
+                if (used.Length == 0)
+                    continue;
+
+                var sql = $"INSERT INTO {table} ({string.Join(", ", used)}) VALUES ({string.Join(", ", used.Select((_, i) => "@v" + i))})";
+                using var insert = Command(c, sql, used.Select((column, i) => ("@v" + i, named[column])).ToArray());
+                insert.Transaction = transaction;
+                insert.ExecuteNonQuery();
+            }
+        }
+
+        transaction.Commit();
+    }
+
     public void EnsureSchema() {
         using var c = Open();
         foreach (var sql in new[] {
@@ -755,6 +823,82 @@ static class Cli {
     }
 }
 
+/// <summary>
+/// A backup of the account store as one JSON file: the same file whether the accounts live in SQLite or in
+/// MariaDB, so it also moves them from one to the other. It holds password hashes and sign-in token hashes
+/// (never a password or a token): keep it where git does not track it (backups/ is ignored).
+/// </summary>
+static class AccountBackup {
+    private const string Format = "fs13-accounts-backup";
+
+    /// <summary>Writes the whole store to the file (first to a .tmp beside it, so a half-written file never has the real name).</summary>
+    public static string Write(AccountStore store, AuthConfig cfg, string file) {
+        var tables = store.Export();
+        var document = new Dictionary<string, object?> {
+            ["format"] = Format,
+            ["version"] = 1,
+            ["created_utc"] = DateTime.UtcNow.ToString("o"),
+            ["store"] = cfg.StoreDescription,
+            ["tables"] = tables,
+        };
+
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        var temporary = file + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(document, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
+        File.Move(temporary, file, overwrite: true);
+        return Describe(tables);
+    }
+
+    public static Dictionary<string, List<Dictionary<string, object?>>> Read(string file) {
+        if (!File.Exists(file))
+            throw new InvalidOperationException($"no such file: {file}");
+
+        JsonDocument document;
+        try {
+            document = JsonDocument.Parse(File.ReadAllText(file, Encoding.UTF8));
+        } catch (JsonException) {
+            throw new InvalidOperationException($"{file} is not an account backup made by 'FS13.Auth backup'");
+        }
+
+        using var parsed = document;
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("format", out var format) || format.GetString() != Format ||
+            !root.TryGetProperty("tables", out var tablesElement) || tablesElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException($"{file} is not an account backup made by 'FS13.Auth backup'");
+
+        var tables = new Dictionary<string, List<Dictionary<string, object?>>>();
+        foreach (var table in AccountStore.Tables) {
+            var rows = new List<Dictionary<string, object?>>();
+            if (tablesElement.TryGetProperty(table, out var rowsElement) && rowsElement.ValueKind == JsonValueKind.Array) {
+                foreach (var rowElement in rowsElement.EnumerateArray()) {
+                    var row = new Dictionary<string, object?>();
+                    foreach (var column in rowElement.EnumerateObject())
+                        row[column.Name] = Value(column.Value);
+                    rows.Add(row);
+                }
+            }
+
+            tables[table] = rows;
+        }
+
+        if (tables["auth_accounts"].Count == 0)
+            throw new InvalidOperationException($"{file} holds no accounts; refusing to empty the store with it");
+        return tables;
+    }
+
+    public static string Describe(Dictionary<string, List<Dictionary<string, object?>>> tables) =>
+        $"{tables["auth_accounts"].Count} accounts, {tables["auth_sessions"].Count} sign-ins, {tables["auth_ss14_claims"].Count} name claims";
+
+    private static object? Value(JsonElement element) => element.ValueKind switch {
+        JsonValueKind.Null or JsonValueKind.Undefined => null,
+        JsonValueKind.String => element.GetString(),
+        JsonValueKind.True => 1L,
+        JsonValueKind.False => 0L,
+        JsonValueKind.Number => element.TryGetInt64(out var whole) ? whole : element.GetDouble(),
+        _ => element.GetRawText(),
+    };
+}
+
 static class Admin {
     public static int Run(string command, string[] args, AccountStore store, AuthConfig cfg) {
         var positional = args.Where(a => !a.StartsWith("--") && !Cli.IsValueOf(args, a)).Skip(1).ToArray();
@@ -807,6 +951,28 @@ static class Admin {
             }
             case "import-players":
                 return ImportPlayers(store, cfg, dryRun: args.Contains("--dry-run"));
+            case "backup": {
+                var file = positional.Length >= 1
+                    ? Path.GetFullPath(positional[0])
+                    : Path.Combine(cfg.RootDir, "backups", $"accounts_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.json");
+                var counts = AccountBackup.Write(store, cfg, file);
+                Console.WriteLine($"accounts backup: {file} ({counts})");
+                return 0;
+            }
+            case "restore": {
+                if (positional.Length < 1) return Usage();
+                var file = Path.GetFullPath(positional[0]);
+                var tables = AccountBackup.Read(file);
+                var inFile = AccountBackup.Describe(tables);
+                if (!args.Contains("--yes"))
+                    return Fail($"{file} holds {inFile}.\nRestoring REPLACES every account, sign-in and name claim in {cfg.StoreDescription} with them.\nRun it again with --yes to do it; what is in the store now is saved to backups first.");
+
+                var before = Path.Combine(cfg.RootDir, "backups", $"accounts_before-restore_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.json");
+                Console.WriteLine($"saved the store as it was: {before} ({AccountBackup.Write(store, cfg, before)})");
+                store.Import(tables);
+                Console.WriteLine($"restored {inFile} from {file} into {cfg.StoreDescription}");
+                return 0;
+            }
             case "bans":
                 return Bans.Run(positional, args, cfg);
             default:
@@ -873,6 +1039,8 @@ static class Admin {
         Console.Error.WriteLine("       FS13.Auth lock|unlock|show <username>");
         Console.Error.WriteLine("       FS13.Auth list");
         Console.Error.WriteLine("       FS13.Auth import-players [--dry-run]     one account per ckey in the game's ss13_player table");
+        Console.Error.WriteLine("       FS13.Auth backup [file]                  every account, sign-in and name claim into one file (default backups/accounts_<time>.json)");
+        Console.Error.WriteLine("       FS13.Auth restore <file> --yes           put a backup file back; the store as it was is saved first");
         Console.Error.WriteLine("       FS13.Auth bans list | unban <ban id|name|ip> | add-ip <ip> --reason <text> [--minutes <n>]");
         return 2;
     }

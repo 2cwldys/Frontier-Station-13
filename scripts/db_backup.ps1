@@ -3,6 +3,11 @@
     Dump the Aurora database to a timestamped SQL file in the backups/ directory.
     Keeps the 14 most recent backups and deletes older ones automatically.
 
+    On an OpenDream host the players' accounts are saved with it: the account
+    service (tools\auth) writes them all to backups\accounts_<same time>.json,
+    whether it keeps them in SQLite or in MariaDB. backups/ is ignored by git.
+    Put one back with scripts\opendream\auth-admin.bat restore <file> -Yes.
+
 .NOTES
     Run before stopping the server or before applying major changes.
     The scheduled task created by db_setup.ps1 calls this script daily at 04:00.
@@ -17,6 +22,38 @@ if (-not (Test-Path $BackupDir)) {
 
 $Timestamp = Get-Date -Format "yyyy-MM-dd_HH-mm-ss"
 $OutFile   = Join-Path $BackupDir "backup_$Timestamp.sql"
+
+# ---- accounts ----
+# The OpenDream account service keeps the players' accounts outside the game
+# database unless its STORE is mariadb (config\authconfig.txt), so the dump below
+# does not hold them. Its own 'backup' command writes every account, sign-in and
+# name claim into one file beside the dump, with the same time stamp, whichever
+# store it uses. Skipped where the service was never built (a BYOND-only host).
+# Done first, and on its own: with the SQLite store it needs no database, so the
+# accounts are saved even on a night when Docker is down and the dump below fails.
+$AuthConfig = Join-Path $Root "config\authconfig.txt"
+$AuthDll    = Join-Path $Root "tools\auth\bin\FS13.Auth\FS13.Auth.dll"
+if ((Test-Path $AuthConfig) -and (Test-Path $AuthDll)) {
+    $Dotnet = Join-Path $Root ".dotnet\dotnet.exe"
+    if (-not (Test-Path $Dotnet)) { $Dotnet = "dotnet" }
+
+    $AccountsFile   = Join-Path $BackupDir "accounts_$Timestamp.json"
+    $AccountsOutput = & $Dotnet $AuthDll backup $AccountsFile --config $AuthConfig 2>&1
+    if ($LASTEXITCODE -eq 0 -and (Test-Path $AccountsFile)) {
+        Write-Output ($AccountsOutput | Select-Object -Last 1)
+    } else {
+        Write-Warning "ACCOUNTS BACKUP FAILED: $($AccountsOutput -join ' ')"
+    }
+
+    # Rotate like the dumps. accounts_before-restore_*.json (made by a restore) are kept.
+    Get-ChildItem -Path $BackupDir -Filter "accounts_2*.json" |
+        Sort-Object LastWriteTime -Descending |
+        Select-Object -Skip 14 |
+        ForEach-Object {
+            Remove-Item $_.FullName -Force
+            Write-Output "Removed old accounts backup: $($_.Name)"
+        }
+}
 
 Write-Output "Backing up Aurora DB to $OutFile ..."
 

@@ -69,6 +69,8 @@ scripts\opendream\auth-admin.bat unlock <name>
 scripts\opendream\auth-admin.bat show <name>
 scripts\opendream\auth-admin.bat list
 scripts\opendream\auth-admin.bat import-players [-DryRun]
+scripts\opendream\auth-admin.bat backup [file]
+scripts\opendream\auth-admin.bat restore <file> -Yes
 ```
 
 These work while the service runs; they change the same store. Without
@@ -180,9 +182,33 @@ also a Space Station 14 name loses it to that SS14 player under `ss14`; set
 
 | `STORE` | Where | Backups |
 | --- | --- | --- |
-| `sqlite data/auth/accounts.db` (default) | that file | copy the file |
-| `mariadb` | the game's own database from `config\dbconfig.txt`, tables `auth_accounts`, `auth_sessions` and `auth_ss14_claims` | your usual database backups cover them |
-| `mariadb` with `DB_CONFIG config/auth_dbconfig.txt` | a separate schema: `scripts\opendream\auth-db-setup.bat` creates it and that file | back up that schema |
+| `sqlite data/auth/accounts.db` (default) | that file | `backups\accounts_<time>.json`, written with every database backup |
+| `mariadb` | the game's own database from `config\dbconfig.txt`, tables `auth_accounts`, `auth_sessions` and `auth_ss14_claims` | the database dump holds them, and `backups\accounts_<time>.json` too |
+| `mariadb` with `DB_CONFIG config/auth_dbconfig.txt` | a separate schema: `scripts\opendream\auth-db-setup.bat` creates it and that file | `backups\accounts_<time>.json`, written with every database backup |
+
+### Backups
+
+`scripts\db_backup.bat` (the daily task of `scripts\db_schedule_backups.bat`, and
+the in-game backup) saves the accounts beside the database dump, with the same
+time stamp: `backups\backup_<time>.sql` and `backups\accounts_<time>.json`. The
+last 14 of each are kept. `backups\` is ignored by git, like `data\`, so
+neither the accounts nor their backups are ever committed.
+
+The accounts file is the same for every store, so it also moves accounts from
+SQLite to MariaDB or back. By hand:
+
+```
+scripts\opendream\auth-admin.bat backup              to backups\accounts_<time>.json
+scripts\opendream\auth-admin.bat backup D:\safe\accounts.json
+scripts\opendream\auth-admin.bat restore <file>      says what the file holds
+scripts\opendream\auth-admin.bat restore <file> -Yes replaces the store with it
+```
+
+A restore first saves the store as it was to
+`backups\accounts_before-restore_<time>.json`, and needs no restart of the
+service. Restoring the game database does not touch the accounts: an older
+database with today's accounts is fine, an older accounts file would drop the
+accounts made since.
 
 What is stored: username, account id, a PBKDF2-SHA256 password hash (600,000
 rounds, random salt), creation time, the locked flag, for each sign-in only

@@ -37,6 +37,11 @@ documents every setting; the three that matter:
 | `STORE mariadb` | **the game's own database**: the service reads `config\dbconfig.txt` and keeps `auth_accounts`, `auth_sessions` and `auth_ss14_claims` beside the persistence tables, one database, one backup. `DB_*` lines point it at a separate schema instead (`scripts\opendream\auth-db-setup.ps1` creates one). |
 | `UPSTREAM_SS14 on` | **both kinds of account at once.** A join this service does not know is checked against Space Station 14's auth server, the question the game server would otherwise have asked it directly. SS14 players keep using the SS14 launcher, FS13 players use `FS13.Login` or the launcher with `SS14_LAUNCHER_OVERRIDE_AUTH_URL`. `off` = FS13 accounts only. |
 
+Backups: `scripts\db_backup` saves every account with each database backup, as
+`backups\accounts_<time>.json` (the same file for either store; `backups\` is ignored by
+git). `scripts\opendream\auth-admin.bat backup` and `restore <file> -Yes` do it by hand;
+`docs\opendream\ACCOUNTS.md` has the details.
+
 The player download carries its own .NET runtime. The development builds in
 `tools\auth\bin\` do not: on a PC without the .NET 10 runtime installed, set
 `DOTNET_ROOT` to an SDK folder (for example this repository's `.dotnet\`, which

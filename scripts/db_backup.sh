@@ -3,6 +3,11 @@
 # Keeps the 14 most recent backups and deletes older ones automatically.
 # Native translation of db_backup.ps1 -- no PowerShell dependency.
 #
+# On an OpenDream host the players' accounts are saved with it: the account
+# service (tools/auth) writes them all to backups/accounts_<same time>.json,
+# whether it keeps them in SQLite or in MariaDB. backups/ is ignored by git.
+# Put one back with scripts/opendream/auth-admin.sh restore <file> --yes.
+#
 # Run before stopping the server or before applying major changes.
 
 set -eu
@@ -14,6 +19,46 @@ mkdir -p "$BACKUP_DIR"
 
 TIMESTAMP="$(date +%Y-%m-%d_%H-%M-%S)"
 OUT_FILE="$BACKUP_DIR/backup_$TIMESTAMP.sql"
+
+# ---- accounts ----
+# The OpenDream account service keeps the players' accounts outside the game
+# database unless its STORE is mariadb (config/authconfig.txt), so the dump below
+# does not hold them. Its own 'backup' command writes every account, sign-in and
+# name claim into one file beside the dump, with the same time stamp, whichever
+# store it uses. Skipped where the service was never built (a BYOND-only host).
+# Done first, and on its own: with the SQLite store it needs no database, so the
+# accounts are saved even on a night when Docker is down and the dump below fails.
+AUTH_CONFIG="$ROOT/config/authconfig.txt"
+AUTH_DLL="$ROOT/tools/auth/bin/FS13.Auth/FS13.Auth.dll"
+if [ -f "$AUTH_CONFIG" ] && [ -f "$AUTH_DLL" ]; then
+	DOTNET=""
+	for candidate in "$ROOT"/.dotnet/*/dotnet "$ROOT/.dotnet/dotnet"; do
+		if [ -x "$candidate" ]; then
+			DOTNET="$candidate"
+			break
+		fi
+	done
+	if [ -z "$DOTNET" ]; then
+		DOTNET="$(command -v dotnet || true)"
+	fi
+
+	ACCOUNTS_FILE="$BACKUP_DIR/accounts_$TIMESTAMP.json"
+	if [ -n "$DOTNET" ] && ACCOUNTS_OUTPUT="$("$DOTNET" "$AUTH_DLL" backup "$ACCOUNTS_FILE" --config "$AUTH_CONFIG" 2>&1)" && [ -f "$ACCOUNTS_FILE" ]; then
+		echo "$ACCOUNTS_OUTPUT" | tail -n 1
+	else
+		echo "ACCOUNTS BACKUP FAILED: ${ACCOUNTS_OUTPUT:-dotnet not found}" >&2
+	fi
+
+	# Rotate like the dumps. accounts_before-restore_*.json (made by a restore) are kept.
+	ACCOUNTS_COUNT=0
+	for f in $(ls -t "$BACKUP_DIR"/accounts_2*.json 2>/dev/null); do
+		ACCOUNTS_COUNT=$((ACCOUNTS_COUNT + 1))
+		if [ "$ACCOUNTS_COUNT" -gt 14 ]; then
+			rm -f "$f"
+			echo "Removed old accounts backup: $(basename "$f")"
+		fi
+	done
+fi
 
 echo "Backing up Aurora DB to $OUT_FILE ..."
 
