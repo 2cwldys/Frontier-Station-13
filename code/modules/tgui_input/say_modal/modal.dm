@@ -130,6 +130,18 @@
 	var/win_y = 0
 	var/win_w = 0
 	var/win_h = 0
+#ifdef OPENDREAM
+	// OpenDream reports the main window's client area on the desktop as it is, maximized or not, so no
+	// screen-size fallback or titlebar allowance is needed.
+	var/list/od_pos = splittext(winget_value(client, "mainwindow", "pos"), ",")
+	var/list/od_size = splittext(winget_value(client, "mainwindow", "size"), "x")
+	if(length(od_pos) < 2 || length(od_size) < 2)
+		return
+	win_x = text2num(od_pos[1])
+	win_y = text2num(od_pos[2])
+	win_w = text2num(od_size[1])
+	win_h = text2num(od_size[2])
+#else
 	if(winget_value(client, "mainwindow", "is-maximized") == "true")
 		var/list/scr = splittext(winget_value(client, null, "screen-size"), "x")
 		if(length(scr) < 2)
@@ -145,6 +157,7 @@
 		win_y = text2num(p[2])
 		win_w = text2num(s[1])
 		win_h = text2num(s[2])
+#endif
 	if(!win_w || !win_h)
 		return
 	// Left edge of the chat column = the map|UI splitter position.
@@ -158,7 +171,12 @@
 	// +6 (not -26): the computed window bottom sits ~30px above the true
 	// client-area bottom (titlebar height isn't reflected in the maximized
 	// geometry) -- this constant absorbs that delta. Eyeball-tuned.
+#ifdef OPENDREAM
+	// The input row is the bottom of the client area: the 30px box sits over it.
+	var/say_y = win_y + win_h - 30
+#else
 	var/say_y = win_y + win_h + 6
+#endif
 	last_dock = "pos=[say_x],[say_y];size=[say_w]x30"
 	winset(client, "tgui_say", last_dock)
 

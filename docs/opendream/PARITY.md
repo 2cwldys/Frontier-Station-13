@@ -50,8 +50,20 @@ game; "fixed" means built but not yet confirmed in game.
 | 40 | T did not open the say box | the open command arrives wrapped in quotes; BYOND strips them, OpenDream ran nothing | engine `DreamInterfaceManager.cs` (`RunCommand`) | fixed |
 | 41 | Stat panel cover: white strip, art not over the buttons | panes ignored their own `background-color` and `image`/`image-mode` (the cover paints its art on the button strip) | engine `ControlWindow.cs` | fixed |
 | 42 | Restored inventory items invisible until clicked | the client resolved a screen object when its add event arrived; an object created the same tick arrived later and was never shown | engine `ClientScreenOverlaySystem.cs` | fixed |
-| 43 | Doors played the wrong animation | overlays without an icon_state follow the parent's `flick()` in BYOND (airlock colour/fill overlays); OpenDream showed their end state | engine `ClientAppearanceSystem.cs`, `DreamViewOverlay.cs` | fixed |
+| 43 | Doors played the wrong animation | a finished flick drew the flicked state's first frame until cleared, flashing the opposite state; the overlay-flick change made it worse and was undone | engine `DreamIcon.cs` | fixed (2nd try) |
 | 44 | Autosave timer and examine text missing; floating chat at another height | BYOND puts maptext at the bottom of its box unless `valign`/`vertical-align` says otherwise (FS13 status displays use `valign="top"`); OpenDream started it at the top | engine `MapTextRenderer.cs` | fixed; `text-shadow` drawn as a 1px halo; `'Small Fonts'` (Windows font) uses the shipped Grand9K Pixel |
 | 45 | Client closed on join | content sandbox rejected `System.IO.Path`; rays/bloom shader colour defaults were `0` | engine `MaptextFonts.cs`, `dreamshaders.yml` | fixed |
-| 46 | Cryo blue tint (client.color) not visible | chain traced server to shader, no fault found yet | to trace | open: owner test with Add Client Color |
+| 46 | Cryo blue tint (client.color) not visible | owner confirmed it works | - | not a difference |
 | 47 | Runtime errors in play: `instability_display` null, `title_suffix` on null | also in BYOND logs | game code | not a difference |
+| 48 | T opened nothing; Tab broke hotkeys; could not type in the input bar | global winsets split only on ; and & (the skin uses spaces); a quoted command with inner quotes was refused; macros fired while typing | engine `ParamsHelpers.cs`, `DreamInterfaceManager.cs`, `InterfaceMacro.cs` | fixed |
+| 49 | Say box not over the input bar; tgui windows could not be dragged | RobustToolbox could not move windows; titlebar=false windows had a title bar | RobustToolbox fork (Position), engine `ControlWindow.cs`, `modal.dm` (OPENDREAM branch) | fixed |
+| 50 | Hover text and L freelook dead; highlights stuck or on the wrong atom; stutter when moving the mouse | mouse events went to the atom only when its own type overrode the proc (BYOND also when /client does); no control argument; each mouse event downloaded the whole mouse map from the GPU | engine `AtomManager.cs`, `MouseInputSystem.cs`, `ControlMap.cs`, `DreamViewOverlay.cs`, RobustToolbox readback region | fixed |
+| 51 | Custom cursor missing | client.mouse_pointer_icon from the type default was never sent | engine `DreamObjectClient.cs` | fixed |
+| 52 | Cover art did not cover the button strip | resources could not be looked up by ref (image='[0x...]') | engine `DreamManager.Connections.cs` | fixed |
+| 53 | Toggle Fullscreen not borderless | titlebar=false;is-maximized=true not mapped | engine `ControlWindow.cs` | fixed |
+| 54 | Splitter drag bar missing | bar width 0 | engine `Splitter.cs` | fixed |
+| 55 | Health doll green, behind-you ping invisible | overlay plain colours applied after the parent matrix; matrix multiply dropped the constant row | engine `DreamViewOverlay.cs`, `ColorMatrix.cs` | fixed |
+| 56 | Right-click menu repeated Move To Top, white | one entry per carried item; owner asked for navy | engine `VerbMenuPopup`, `DreamStylesheet.cs` | fixed |
+| 57 | NEXT SAVE not blue; overhead chat ugly and garbled | no text-shadow glow; system fonts not used; pixel stand-in drawn between sizes; &zwsp; shown as text | engine maptext (`TagHtmlStyle`, `MaptextFonts`, `HtmlParser`, `MapTextRenderer`) | fixed |
+| 58 | Choppy movement and input lag | glide assumed 20 ticks/s (FS13 runs 30) | engine `AtomGlideSystem.cs`, `DreamObjectWorld.cs` | fixed; more measuring to do |
+| 59 | Equipped items invisible until clicked | not found yet | to trace with logging | open |

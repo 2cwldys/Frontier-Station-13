@@ -133,10 +133,11 @@ if ($status -or $procs.Server.Count -gt 0) {
             $status = Get-FS13ServerStatus
             if ($status -and $status.persistence_ready) {
                 # READY only once the server also answers the launcher's status request (opendream-connect asks
-                # http://127.0.0.1:<port>/info); right after loading it can be too busy to.
+                # http://127.0.0.1:<port>/info); right after loading it can be too busy to. A long wait: giving up
+                # mid-reply makes the server log a "connection was aborted" error for nothing.
                 $gamePort = if ($Port) { $Port } else { 1212 }
                 try {
-                    Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 "http://127.0.0.1:$gamePort/info" | Out-Null
+                    Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 "http://127.0.0.1:$gamePort/info" | Out-Null
                     $ready = $true; break
                 } catch { }
             }
