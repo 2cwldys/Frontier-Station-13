@@ -67,7 +67,7 @@ if (-not $Server) {
         Write-Host 'The game server is still loading the persistent world: joining now can fail or show a half-built station.' -ForegroundColor Yellow
         if ((Read-Host 'Join anyway? (y/N)') -notmatch '^[yY]') { exit 1 }
     } else {
-        Write-Host ">>> Game server: up, $($status.players) player(s) on"
+        $script:serverLine = "up, $($status.players) $(if ($status.players -eq 1) { 'player' } else { 'players' }) on"
     }
 }
 
@@ -101,6 +101,11 @@ if ($Username) { $loginArgs += @('--username', $Username) }
 if ($Ss14)     { $loginArgs += '--ss14' }
 if ($Forget)   { $loginArgs += '--forget' }
 if ($Register) { $loginArgs += '--register' }
-Write-Host ">>> FS13.Login: $Server, accounts at $auth"
+Write-Host ''
+Write-Host "  Frontier Station 13 - joining $Server" -ForegroundColor Cyan
+Write-Host '  ----------------------------------------------' -ForegroundColor DarkGray
+if ($script:serverLine) { Write-Host "  Game server   $script:serverLine" }
+Write-Host "  Accounts      $(if ($Ss14) { 'Space Station 14' } else { $auth })"
+Write-Host ''
 & $dotnet @loginArgs
 exit $LASTEXITCODE

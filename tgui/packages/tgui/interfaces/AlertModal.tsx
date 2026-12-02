@@ -43,9 +43,13 @@ export const AlertModal = (props) => {
   } = data;
   const [selected, setSelected] = useLocalState<number>('selected', 0);
   // Dynamically sets window dimensions
+  // Line breaks in the message are kept (see the Box below), so each one needs
+  // a line of height the character-count estimate does not know about.
+  const lineBreaks = (message.match(/\n/g) || []).length;
   const windowHeight =
     115 +
     (message.length > 30 ? Math.ceil(message.length / 4) : 0) +
+    lineBreaks * 17 +
     (message.length && large_buttons ? 5 : 0);
   // Buttons live in a wrapping flex row (ButtonDisplay below) -- a fixed
   // width that ignores label length lets long buttons wrap to a second row
@@ -97,7 +101,11 @@ export const AlertModal = (props) => {
         <Section fill>
           <Stack fill vertical>
             <Stack.Item grow m={1}>
-              <Box color="label" overflow="hidden">
+              <Box
+                color="label"
+                overflow="hidden"
+                style={{ whiteSpace: 'pre-line' }}
+              >
                 {message}
               </Box>
             </Stack.Item>

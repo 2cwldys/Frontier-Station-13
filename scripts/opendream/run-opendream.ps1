@@ -40,6 +40,8 @@
     .\run-opendream.ps1 -Port 27016
     .\run-opendream.ps1 -AuthServer http://127.0.0.1:5580/ -NoLocalBypass
 #>
+# Only named parameters bind: anything else (--cvar name=value) goes to the server as it is.
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [int]$Port = 0,
     [string]$AuthServer = '',

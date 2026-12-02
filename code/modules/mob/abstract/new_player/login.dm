@@ -41,7 +41,7 @@
 	if(GLOB.config.intimate_interactions_allowed && client && !age_verification_check(client.ckey))
 		var/answer
 		while(client && !QDELETED(client))
-			answer = tgui_alert(src, "This server has settings enabled that may not be for all audiences. Are you 18 years of age or older?", "Age Verification", list("Yes", "No"))
+			answer = tgui_alert(src, "This server has settings enabled that may not be for all audiences.\n\nAre you 18 years of age or older?", "Age Verification", list("Yes", "No"))
 			if(answer == "Yes" || answer == "No")
 				break
 		if(!client || QDELETED(client))

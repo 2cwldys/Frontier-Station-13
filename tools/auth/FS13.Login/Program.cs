@@ -57,13 +57,19 @@ if (!options.Remember)
 var cached = options.Remember ? TokenCache.Load() : null;
 if (cached is not null && interactive && options.Username is null && options.Password is null && !options.Register) {
     var kind = cached.Auth.Equals(options.Ss14Auth, StringComparison.OrdinalIgnoreCase) ? "Space Station 14 account" : $"account at {cached.Auth}";
-    Console.Write($"Saved login: {cached.Username} ({kind}). Press Enter to use it, or type F to forget it and sign in with another account: ");
+    Console.WriteLine($"  Saved login   {cached.Username} ({kind})");
+    Console.WriteLine();
+    Console.WriteLine($"  Press Enter to play as {cached.Username},");
+    Console.WriteLine("  or type F and press Enter to sign in with another account.");
+    Console.Write("  > ");
     var choice = Console.ReadLine()?.Trim() ?? "";
+    Console.WriteLine();
     if (choice.Equals("f", StringComparison.OrdinalIgnoreCase)) {
         await Logout(http, cached);
         TokenCache.Delete();
         cached = null;
-        Console.WriteLine("Saved login forgotten.");
+        Console.WriteLine("  Saved login forgotten.");
+        Console.WriteLine();
     }
 }
 var register = options.Register;
@@ -85,9 +91,11 @@ else {
         entries.Add(("a new Frontier Station 13 account (create one now)", "new"));
     var picked = entries[0].Kind;
     if (entries.Count > 1) {
-        Console.WriteLine("Sign in with:");
+        Console.WriteLine("  Sign in with:");
+        Console.WriteLine();
         for (var i = 0; i < entries.Count; i++)
-            Console.WriteLine($"  {i + 1}) {entries[i].Label}");
+            Console.WriteLine($"    {i + 1})  {entries[i].Label}");
+        Console.WriteLine();
         var choice = Ask($"Choice (1-{entries.Count}, Enter = 1)");
         if (int.TryParse(choice, out var number) && number >= 1 && number <= entries.Count)
             picked = entries[number - 1].Kind;
@@ -526,11 +534,38 @@ static class ClientLocator {
         }
     }
 
+    /// <summary>The folder on PATH that holds a program ("dotnet" or "dotnet.exe"), or null.</summary>
+    private static string? FindOnPath(string program) {
+        var names = OperatingSystem.IsWindows() && !program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? new[] { program + ".exe", program }
+            : new[] { program };
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)) {
+            foreach (var name in names) {
+                try {
+                    if (File.Exists(Path.Combine(dir.Trim(), name)))
+                        return dir.Trim();
+                } catch (ArgumentException) {
+                    // a malformed PATH entry
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static ProcessStartInfo StartInfo(string client, List<string> clientArgs) {
         var start = new ProcessStartInfo { UseShellExecute = false };
         if (client.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) {
             start.FileName = Environment.GetEnvironmentVariable("DOTNET_EXE") ?? "dotnet";
             start.ArgumentList.Add(client);
+            // The client's helper programs (its embedded browser) are separate executables that look for .NET
+            // through DOTNET_ROOT; without it Windows shows "you must install .NET" although dotnet runs the
+            // client itself. Point it at the dotnet in use when nothing else has set it.
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DOTNET_ROOT"))) {
+                var dotnetDir = Path.IsPathRooted(start.FileName) ? Path.GetDirectoryName(start.FileName) : FindOnPath(start.FileName);
+                if (!string.IsNullOrEmpty(dotnetDir))
+                    start.Environment["DOTNET_ROOT"] = dotnetDir;
+            }
         } else {
             start.FileName = client;
         }
