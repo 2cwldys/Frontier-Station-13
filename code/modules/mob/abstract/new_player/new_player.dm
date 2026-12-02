@@ -1155,10 +1155,10 @@ INITIALIZE_IMMEDIATE(/mob/abstract/new_player)
 		// still on at the moment of grant rather than just trusting the
 		// stored pref, in case it was turned off between chargen and this
 		// spawn.
-		if(client.prefs.faction_to_join)
-			var/join_uid = normalize_faction_uid(client.prefs.faction_to_join)
+		if(spawn_prefs && spawn_prefs.faction_to_join)
+			var/join_uid = normalize_faction_uid(spawn_prefs.faction_to_join)
 			if(get_faction_recruiting(join_uid))
-				_grant_starter_faction_id(character, join_uid, starter_pda, client.prefs.faction_job_to_join)
+				_grant_starter_faction_id(character, join_uid, starter_pda, spawn_prefs.faction_job_to_join)
 
 	// Neural lace — wire up any lace restored by health persistence, or install fresh if preference is on
 	var/obj/item/organ/internal/neural_lace/existing_lace = null

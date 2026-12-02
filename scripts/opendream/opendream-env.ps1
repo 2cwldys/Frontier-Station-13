@@ -193,6 +193,11 @@ function Invoke-HeavyJob([string]$Script, $Parameters, [string]$What) {
     try {
         & $Script @Parameters | Out-Host
         return $LASTEXITCODE
+    } catch {
+        # An error that ends the script under the lock must not come back as "go on": the caller would then run
+        # its whole body a second time, outside the lock.
+        Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+        return 1
     } finally {
         Remove-Item Env:FS13_HEAVY_JOB -ErrorAction SilentlyContinue
         Exit-HeavyJobLock $stamp
