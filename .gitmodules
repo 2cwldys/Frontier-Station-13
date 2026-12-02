@@ -5,3 +5,7 @@
 	path = engine
 	url = https://github.com/2cwldys/OpenDream.git
 	branch = fs13
+[submodule "RobustToolbox"]
+	path = RobustToolbox
+	url = https://github.com/2cwldys/RobustToolbox.git
+	branch = fs13
