@@ -66,4 +66,6 @@ game; "fixed" means built but not yet confirmed in game.
 | 56 | Right-click menu repeated Move To Top, white | one entry per carried item; owner asked for navy | engine `VerbMenuPopup`, `DreamStylesheet.cs` | fixed |
 | 57 | NEXT SAVE not blue; overhead chat ugly and garbled | no text-shadow glow; system fonts not used; pixel stand-in drawn between sizes; &zwsp; shown as text | engine maptext (`TagHtmlStyle`, `MaptextFonts`, `HtmlParser`, `MapTextRenderer`) | fixed |
 | 58 | Choppy movement and input lag | glide assumed 20 ticks/s (FS13 runs 30) | engine `AtomGlideSystem.cs`, `DreamObjectWorld.cs` | fixed; more measuring to do |
-| 59 | Equipped items invisible until clicked | not found yet | to trace with logging | open |
+| 59 | Equipped items invisible until clicked | appearances made while joining arrived before the full list, which then replaced them; icons waiting on them never loaded | engine `ClientAppearanceSystem.cs`, `DreamIcon.cs` | fixed |
+| 60 | Overhead emotes garbled, no icon | maptext left the \icon id characters as text and drew no icons; \icon of an /image was skipped | engine `StringFormatDecoder.cs`, `MapTextRenderer.cs`, `DMOpcodeHandlers.cs` | fixed |
+| 61 | Bottom-right hotbar off the window's bottom | the map pane resized a frame after the splitter winset, so fit_viewport fitted the map to a stale size | engine `ControlChild.cs` | fixed |
