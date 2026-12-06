@@ -25,6 +25,10 @@ GLOBAL_LIST_EMPTY(map_templates)
 	var/image/zone_border_overlay
 	/// Security tier (ZONE_*) the current zone_border_overlay represents, for cross-beacon tier-priority comparisons.
 	var/zone_border_tier
+	/// "color|alpha" of the current zone_border_overlay, so an unchanged tint is left alone on a repaint.
+	var/zone_border_key
+	/// Color of the current zone_shield_overlay, so an unchanged shield is left alone on a repaint.
+	var/zone_shield_color
 	/// Tier-colored security shield decal marking an active faction beacon's
 	/// tile (same art as the HUD zone indicator) -- see zone_security_update_overmap_borders().
 	var/image/zone_shield_overlay

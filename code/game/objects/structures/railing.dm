@@ -99,8 +99,7 @@
 /obj/structure/railing/Destroy()
 	anchored = FALSE
 	broken = TRUE
-	for(var/thing in range(1, src))
-		var/turf/T = thing
+	for(var/turf/T in range(1, src))
 		for(var/obj/structure/railing/R in T.contents)
 			R.update_icon()
 	return ..()

@@ -20,8 +20,8 @@
 /// Security zone per z-level, keyed "[z]" -> ZONE_* level. Absent = nullsec.
 GLOBAL_LIST_EMPTY(zone_security_by_z)
 
-/// Overmap turfs currently carrying a zone-security border tint, so
-/// zone_security_update_overmap_borders() can clear them before repainting.
+/// Overmap turfs currently carrying a zone-security decal, so
+/// zone_security_update_overmap_borders() can clear the ones that lose theirs.
 GLOBAL_LIST_EMPTY(zone_security_bordered_turfs)
 
 /// Recent highsec offenses for the First Responder program: list of
@@ -208,6 +208,13 @@ GLOBAL_LIST_EMPTY(highsec_offense_last_tracked)
  * their own red outline (distress wins).
  */
 /proc/zone_security_update_overmap()
+	// Callers come in bursts (every active beacon's periodic sweep, claim and
+	// release events, several steps of a boot): each asks for one repaint, made
+	// once a tick later instead of once per call.
+	addtimer(CALLBACK(GLOBAL_PROC, GLOBAL_PROC_REF(_zone_security_repaint_overmap)), 1, TIMER_UNIQUE)
+
+/// The repaint zone_security_update_overmap() asks for.
+/proc/_zone_security_repaint_overmap()
 	for(var/key in GLOB.map_sectors)
 		var/obj/effect/overmap/visitable/marker = GLOB.map_sectors[key]
 		if(!istype(marker) || marker.has_called_distress_beacon)
@@ -248,130 +255,133 @@ GLOBAL_LIST_EMPTY(highsec_offense_last_tracked)
 	return filter(type = "outline", size = 2, color = "#ff3333")
 
 /**
- * Full clear-and-repaint of the overmap's zone-security turf decals: for
- * every active, powered faction beacon, tints its whole claimed area (out to
- * exactly security_radius from its sector -- the same range() region
- * _apply_network() uses for the real security grant, never a visual claim
- * beyond what's actually granted) in its tier color, then paints every
- * remaining non-edge overmap turf in nullsec red so the map reads as
- * red/lawless by default with green/gold claimed pockets. Cheap to fully
- * recompute -- the whole overmap grid is at most ~1200 turfs, built once per
- * round, and this only runs on the rare claim/release/security-change events
- * that already call zone_security_update_overmap().
+ * Repaints the overmap's zone-security turf decals. Every active, powered
+ * faction beacon tints its whole claimed area (out to exactly security_radius
+ * from its sector -- the same range() region _apply_network() uses for the
+ * real security grant, never a visual claim beyond what's actually granted)
+ * in its tier color, with a shield decal on its sector's tile and on any
+ * supply beacon inside the radius; every remaining non-edge overmap turf is
+ * painted nullsec red, so the map reads as red/lawless by default with
+ * green/gold claimed pockets. The decal each turf should carry is worked out
+ * first, then only turfs whose decal changed get new images: the periodic
+ * beacon sweeps cost next to nothing while the territory stays the same.
  */
 /proc/zone_security_update_overmap_borders()
-	for(var/turf/unsimulated/map/T in GLOB.zone_security_bordered_turfs)
-		if(T.zone_border_overlay)
-			T.overlays -= T.zone_border_overlay
-			T.zone_border_overlay = null
-		if(T.zone_shield_overlay)
-			T.overlays -= T.zone_shield_overlay
-			T.zone_shield_overlay = null
-		T.zone_border_tier = null
-	GLOB.zone_security_bordered_turfs = list()
+	// Wanted decals, keyed by turf
+	var/list/fill_color = list()
+	var/list/fill_alpha = list()
+	var/list/fill_tier = list()
+	var/list/shield_color = list()
 
-	if(!SSatlas.current_map.use_overmap)
-		return
-
-	for(var/obj/structure/machinery/faction_beacon/B in world)
-		if(!B.active || !B.powered || B.security_radius <= 0)
-			continue
-		var/beacon_z = GET_Z(B)
-		var/obj/effect/overmap/visitable/sector = GLOB.map_sectors["[beacon_z]"]
-		if(!istype(sector))
-			continue
-		var/tier_color = (B.guaranteed_security_tier == ZONE_HIGHSEC) ? "#3dff5c" : "#ffcc33"
-		for(var/turf/unsimulated/map/T in range(B.security_radius, sector))
-			// Fill the whole claimed area out to security_radius (still exactly
-			// bounded by the real granted radius, just filled instead of only
-			// the outermost ring) so the territory reads as a solid tinted
-			// area rather than a hollow outline.
-			if(T.zone_border_overlay)
-				if(T.zone_border_tier >= B.guaranteed_security_tier)
-					continue // already bordered at an equal-or-higher tier by another beacon
-				T.overlays -= T.zone_border_overlay
-			var/image/I = image(icon = T.icon, icon_state = T.icon_state, loc = T)
-			I.color = tier_color
-			// Beacon-claimed medsec/highsec territory only ever reaches here
-			// (a beacon's guaranteed_security_tier is never nullsec) -- bumped
-			// to match the same tier pair's already-bright value used by the
-			// no-beacon admin-set case below (line ~213), since this was
-			// noticeably dimmer/darker for no real reason. Nullsec's own fill
-			// (a separate, deliberately dimmer case below) is untouched.
-			I.alpha = 225
-			T.overlays += I
-			T.zone_border_overlay = I
-			T.zone_border_tier = B.guaranteed_security_tier
-			GLOB.zone_security_bordered_turfs += T
-
-		// Security shield decal on the beacon's own tile -- same 32x32 art
-		// and per-tier recolor as the HUD zone indicator, semi-transparent so
-		// the tile underneath stays visible, added after the territory tint
-		// so it stacks above it (and turf overlays always render below the
-		// sector marker object itself, keeping the marker art on top).
-		var/turf/unsimulated/map/center = get_turf(sector)
-		if(istype(center) && !center.zone_shield_overlay)
-			var/image/shield = image('icons/hud/security_shield.png', loc = center)
-			shield.color = (B.guaranteed_security_tier == ZONE_HIGHSEC) ? "#54c556" : "#e8bb4a"
-			// Medsec/highsec only (same reasoning as the territory fill above) --
-			// brightened from 150 (too dark/washed-out per feedback) while still
-			// short of fully opaque, keeping some of the underlying tile visible.
-			shield.alpha = 200
-			center.overlays += shield
-			center.zone_shield_overlay = shield
-			GLOB.zone_security_bordered_turfs |= center
-
-		// Same shield decal on any Supply Beacon caught inside this beacon's
-		// claimed radius -- previously only the sector marker's own tile got
-		// one, so a supply beacon sitting in claimed territory had its
-		// surrounding tiles tinted by the fill loop above but no glow on its
-		// own icon, reading as unclaimed at a glance.
-		for(var/obj/effect/overmap/supply_beacon/SB in range(B.security_radius, sector))
-			var/turf/unsimulated/map/beacon_turf = get_turf(SB)
-			if(!istype(beacon_turf) || beacon_turf.zone_shield_overlay)
+	if(SSatlas.current_map.use_overmap)
+		for(var/obj/structure/machinery/faction_beacon/B in world)
+			if(!B.active || !B.powered || B.security_radius <= 0)
 				continue
-			var/image/sb_shield = image('icons/hud/security_shield.png', loc = beacon_turf)
-			sb_shield.color = (B.guaranteed_security_tier == ZONE_HIGHSEC) ? "#54c556" : "#e8bb4a"
-			sb_shield.alpha = 200
-			beacon_turf.overlays += sb_shield
-			beacon_turf.zone_shield_overlay = sb_shield
-			GLOB.zone_security_bordered_turfs |= beacon_turf
+			var/beacon_z = GET_Z(B)
+			var/obj/effect/overmap/visitable/sector = GLOB.map_sectors["[beacon_z]"]
+			if(!istype(sector))
+				continue
+			var/tier_color = (B.guaranteed_security_tier == ZONE_HIGHSEC) ? "#3dff5c" : "#ffcc33"
+			var/decal_color = (B.guaranteed_security_tier == ZONE_HIGHSEC) ? "#54c556" : "#e8bb4a"
+			for(var/turf/unsimulated/map/T in range(B.security_radius, sector))
+				// Fill the whole claimed area out to security_radius, so the
+				// territory reads as a solid tinted area rather than a hollow
+				// outline. A turf another beacon already claimed at an equal or
+				// higher tier keeps that tint. Beacon-claimed medsec/highsec
+				// territory (a beacon's tier is never nullsec) uses the same
+				// bright alpha as the no-beacon admin-set case below.
+				if(!isnull(fill_tier[T]) && fill_tier[T] >= B.guaranteed_security_tier)
+					continue
+				fill_color[T] = tier_color
+				fill_alpha[T] = 225
+				fill_tier[T] = B.guaranteed_security_tier
 
-	// Second pass over every turf no beacon tinted above: tiles holding a
-	// sector marker whose Z is highsec/medsec WITHOUT a beacon (admin-set
-	// via the zone verb) still get their tier's color, and everything else
-	// gets the nullsec red decal. Edge turfs (the coordinate rim) are
-	// skipped so the grid numbers stay readable, and the nullsec alpha is
-	// deliberately lower than the claimed-area fill -- it covers the whole
-	// map, full strength would drown the starfield underneath.
-	if(!GLOB.map_overmap)
-		return
-	for(var/turf/unsimulated/map/T in GLOB.map_overmap)
-		if(istype(T, /turf/unsimulated/map/edge))
-			continue
-		if(T.zone_border_overlay)
-			continue // already carrying a beacon tier tint
-		var/tile_color = "#ff3333"
-		var/tile_alpha = 190
-		var/tile_tier = ZONE_NULLSEC
-		var/obj/effect/overmap/visitable/tile_marker = locate() in T
-		if(istype(tile_marker) && length(tile_marker.map_z))
-			switch(zone_security_get(tile_marker.map_z[1]))
-				if(ZONE_HIGHSEC)
-					tile_color = "#3dff5c"
-					tile_alpha = 225
-					tile_tier = ZONE_HIGHSEC
-				if(ZONE_MEDSEC)
-					tile_color = "#ffcc33"
-					tile_alpha = 225
-					tile_tier = ZONE_MEDSEC
-		var/image/I = image(icon = T.icon, icon_state = T.icon_state, loc = T)
-		I.color = tile_color
-		I.alpha = tile_alpha
-		T.overlays += I
-		T.zone_border_overlay = I
-		T.zone_border_tier = tile_tier
-		GLOB.zone_security_bordered_turfs += T
+			// Security shield decal on the beacon's own tile -- same 32x32 art
+			// and per-tier recolor as the HUD zone indicator, semi-transparent
+			// so the tile underneath stays visible, stacked above the territory
+			// tint (turf overlays always render below the sector marker object
+			// itself, keeping the marker art on top). The first beacon to claim
+			// a tile keeps its shield.
+			var/turf/unsimulated/map/center = get_turf(sector)
+			if(istype(center) && isnull(shield_color[center]))
+				shield_color[center] = decal_color
+
+			// Same shield decal on any Supply Beacon caught inside this beacon's
+			// claimed radius, so a supply beacon in claimed territory does not
+			// read as unclaimed at a glance.
+			for(var/obj/effect/overmap/supply_beacon/SB in range(B.security_radius, sector))
+				var/turf/unsimulated/map/beacon_turf = get_turf(SB)
+				if(istype(beacon_turf) && isnull(shield_color[beacon_turf]))
+					shield_color[beacon_turf] = decal_color
+
+		// Every turf no beacon tinted: tiles holding a sector marker whose Z is
+		// highsec/medsec WITHOUT a beacon (admin-set via the zone verb) still
+		// get their tier's color, and everything else gets the nullsec red
+		// decal. Edge turfs (the coordinate rim) are skipped so the grid numbers
+		// stay readable, and the nullsec alpha is deliberately lower than the
+		// claimed-area fill -- it covers the whole map, full strength would
+		// drown the starfield underneath.
+		if(GLOB.map_overmap)
+			for(var/turf/unsimulated/map/T in GLOB.map_overmap)
+				if(istype(T, /turf/unsimulated/map/edge))
+					continue
+				if(!isnull(fill_tier[T]))
+					continue // already carrying a beacon tier tint
+				var/tile_color = "#ff3333"
+				var/tile_alpha = 190
+				var/tile_tier = ZONE_NULLSEC
+				var/obj/effect/overmap/visitable/tile_marker = locate() in T
+				if(istype(tile_marker) && length(tile_marker.map_z))
+					switch(zone_security_get(tile_marker.map_z[1]))
+						if(ZONE_HIGHSEC)
+							tile_color = "#3dff5c"
+							tile_alpha = 225
+							tile_tier = ZONE_HIGHSEC
+						if(ZONE_MEDSEC)
+							tile_color = "#ffcc33"
+							tile_alpha = 225
+							tile_tier = ZONE_MEDSEC
+				fill_color[T] = tile_color
+				fill_alpha[T] = tile_alpha
+				fill_tier[T] = tile_tier
+
+	// Only turfs whose decal changed lose their old image and get a new one
+	var/list/touched = GLOB.zone_security_bordered_turfs | fill_color | shield_color
+	var/list/bordered = list()
+	for(var/turf/unsimulated/map/T in touched)
+		var/wanted_fill = fill_color[T] ? "[fill_color[T]]|[fill_alpha[T]]" : null
+		var/wanted_shield = shield_color[T]
+		var/fill_changed = (wanted_fill != T.zone_border_key)
+		if(fill_changed)
+			if(T.zone_border_overlay)
+				T.overlays -= T.zone_border_overlay
+				T.zone_border_overlay = null
+			T.zone_border_key = wanted_fill
+			if(wanted_fill)
+				var/image/I = image(icon = T.icon, icon_state = T.icon_state, loc = T)
+				I.color = fill_color[T]
+				I.alpha = fill_alpha[T]
+				T.overlays += I
+				T.zone_border_overlay = I
+		T.zone_border_tier = fill_tier[T]
+
+		// The shield stays above the fill: a new fill under an unchanged shield
+		// puts the shield back on top
+		if(wanted_shield != T.zone_shield_color || (fill_changed && wanted_fill && T.zone_shield_overlay))
+			if(T.zone_shield_overlay)
+				T.overlays -= T.zone_shield_overlay
+				T.zone_shield_overlay = null
+			T.zone_shield_color = wanted_shield
+			if(wanted_shield)
+				var/image/shield = image('icons/hud/security_shield.png', loc = T)
+				shield.color = wanted_shield
+				shield.alpha = 200
+				T.overlays += shield
+				T.zone_shield_overlay = shield
+
+		if(T.zone_border_overlay || T.zone_shield_overlay)
+			bordered += T
+	GLOB.zone_security_bordered_turfs = bordered
 
 /// Last zone level announced to this mob; -1 = never announced.
 /// Tracking the LEVEL (not the z) makes announcements robust against

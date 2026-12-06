@@ -17,6 +17,15 @@
 /// Save file as an external file then md5 it.
 /// Used because md5ing files stored in the rsc sometimes gives incorrect md5 results.
 /proc/md5asfile(file)
+#ifdef OPENDREAM
+	// fcopy() and fcopy_rsc() take their bytes from the same place on OpenDream, and md5() hashes a resource in
+	// memory: the hash of the copy below, without a temporary file written, hashed and deleted for every asset.
+	var/rsc = fcopy_rsc(file)
+	if(rsc)
+		var/rsc_hash = md5(rsc)
+		if(rsc_hash)
+			return rsc_hash
+#endif
 	var/static/notch = 0
 	// its importaint this code can handle md5filepath sleeping instead of hard blocking, if it's converted to use rust_g.
 	var/filename = "tmp/md5asfile.[world.realtime].[world.timeofday].[world.time].[world.tick_usage].[notch]"
