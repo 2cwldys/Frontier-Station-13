@@ -80,7 +80,9 @@ scheduleJitter();
 	// BYOND's stretch resampling smears the art's blue/red glow pixels into
 	// purple fringe along the edges. Centered 1:1 draws pixel-perfect and
 	// crops the extremes instead.
-	winset(src, "infobuttons", "image='[REF(toplayer_rsc)]';image-mode=center")
+	// The pane is black under the art: where the pane is wider than the art's 881 pixels, the sides read as part of
+	// its dark bezel instead of navy gaps.
+	winset(src, "infobuttons", "image='[REF(toplayer_rsc)]';image-mode=center;background-color=#000000")
 	// The splitter strip between the button row and the info panel shows the
 	// child pane's navy through the seam between the two artworks -- tint it
 	// black while covered so it reads as a bezel line, not a gap.
@@ -91,7 +93,7 @@ scheduleJitter();
 	winset(src, "statwindow.statcover", "is-visible=false")
 	// Restore the button row at the moment the main cover's 400ms fade
 	// completes (this proc is the post-fade href), reading as one uncover.
-	winset(src, "infobuttons", "image=")
+	winset(src, "infobuttons", "image=;background-color=#0d1b33")
 	for(var/btn in list("rules", "wiki", "forum", "github", "report-issue", "interface", "discord"))
 		winset(src, "infobuttons.[btn]", "is-visible=true")
 	winset(src, "info_and_buttons.info_button_child", "background-color=#0d1b33")
